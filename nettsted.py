@@ -5727,6 +5727,15 @@ def fisk_mot_lus(lok: dict) -> list[dict]:
     uker etter — eller lokaliteten ikke står i den. Raden er HISTORIKK, og
     aldersprøves ikke: en påstand om uke 36 er like sann om uke 36 i dag.
 
+    `bw` ER OGSÅ None UTENFOR LUSETELLINGEN (`i_luseunivers()`), og da er
+    `utenfor` sann. BarentsWatchs «brakklagt» om et anlegg på land, en
+    slaktemerd eller et anlegg uten laksefisk er ingen påstand om fisken
+    der, og kolonnen følger samme regel som «Tilstanden nå» og
+    syklusstripa (16c, tillegg 6). Til 26.11.2026 sto flagget i kolonnen
+    uansett: MÅLT på bygget av 75d71d9 mot tidsaksen, 158 celler på 67
+    sider, alle med ordet «brakklagt» (Lilleelv, 11411: «Ja, Røye» ved
+    «brakklagt» i hver rad). Nedlastingene har kildens verdi.
+
     KONFLIKTEN ER `paastand.konflikt()`: samme periode, samme arter,
     motsatt svar. BarentsWatch uttaler seg om laksefisk i sjø, og bare
     innenfor det universet.
@@ -5757,14 +5766,20 @@ def fisk_mot_lus(lok: dict) -> list[dict]:
         fisk_herkomst = herkomst(fisk)
         if not u:
             ut.append({"dato": m["dato"], "uke": "", "bw": None,
+                       "utenfor": False,
                        "fisk_herkomst": fisk_herkomst, "konflikt": False})
             continue
-        univers = i_luseunivers(u)
+        if not i_luseunivers(u):
+            # Uka er hentet, men BarentsWatch teller ikke lus her: ingen
+            # påstand å vise, og ingen å være uenig med.
+            ut.append({"dato": m["dato"], "uke": mandag, "bw": None,
+                       "utenfor": True,
+                       "fisk_herkomst": fisk_herkomst, "konflikt": False})
+            continue
         brakk = Paastand("brakklagt", "lusetall", mandag,
                          u.get("brakklagt") or "", nivaa=VURDERT,
-                         felt="brakklagt", periode=UKE,
-                         arter=LAKSEFISK if univers else frozenset())
-        ut.append({"dato": m["dato"], "uke": mandag,
+                         felt="brakklagt", periode=UKE, arter=LAKSEFISK)
+        ut.append({"dato": m["dato"], "uke": mandag, "utenfor": False,
                    "fisk_herkomst": fisk_herkomst,
                    "bw": {"verdi": brakk.verdi,
                           "vist": BRAKK_VIST.get(brakk.verdi, brakk.verdi),

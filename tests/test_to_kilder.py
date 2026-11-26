@@ -19,6 +19,12 @@ MÅLT 23.11.2026 på bygget av f2c2896, 1 786 lokalitetssider:
 Ingen verdi endres eller velges bort. Prøvene holder at begge står, med
 navn og dato ved verdien.
 
+Fra 26.11.2026 (16c, tillegg 6) står BarentsWatchs «brakklagt» bare i
+raden når BarentsWatch teller lus på lokaliteten den uka
+(`nettsted.i_luseunivers()`), som i «Tilstanden nå». For Lilleelv, der
+arten er røye, er flagget ingen påstand om fisken, og raden har bare
+biomasselagets svar. Nedlastingene har kildens verdi.
+
 Den siste prøven trenger et bygget nettsted (`HAVBRUK_NETTSTED`) og
 hoppes over uten.
 """
@@ -51,9 +57,9 @@ def _celle(rad: str, felt: str) -> str:
 
 
 def test_raden_har_kilde_og_dato_ved_begge_verdiene():
-    """Utenfor BarentsWatchs univers (som Lilleelv): ingen konflikt, men
-    «Ja» og «brakklagt» står begge, hver med navn og dato."""
-    side = _fisk_og_lus("2026-08-31", "Ja", "2026-08-31", "True", laks="False")
+    """«Ja» og «brakklagt» i samme rad står begge, hver med navn og dato.
+    Her en lakselokalitet i sjø, der de to er uenige om samme uke."""
+    side = _fisk_og_lus("2026-08-31", "Ja", "2026-08-31", "True")
     rader = _maanedsrader(side)
     assert len(rader) == 1
     rad = rader[0]
@@ -63,8 +69,22 @@ def test_raden_har_kilde_og_dato_ved_begge_verdiene():
     bw = _celle(rad, "brakklagt")
     assert _flat(bw).startswith("brakklagt ")
     assert re.search(HERKOMST.format(kilde="BarentsWatch"), bw).group(1) == "2026-08-31"
-    assert ">uenige<" not in rad
     assert '<th scope="col">Samme uke</th>' in side
+
+
+def test_utenfor_lusetellingen_star_ikke_barentswatchs_flagg_i_raden():
+    """Lilleelv (11411), 16c tillegg 6: BarentsWatch teller ikke lus der, og
+    «brakklagt» er da ingen påstand om fisken. Raden har biomasselagets
+    «Ja» med kilde og dato, og ingen kolonne «Samme uke»."""
+    side = _fisk_og_lus("2026-08-31", "Ja", "2026-08-31", "True", laks="False")
+    rader = _maanedsrader(side)
+    assert len(rader) == 1
+    fisk = _celle(rader[0], "har_fisk")
+    assert _flat(fisk).startswith("Ja ")
+    assert re.search(HERKOMST.format(kilde="Fiskeridir."), fisk).group(1) == "2026-08-31"
+    assert _celle(rader[0], "brakklagt") == ""
+    assert "brakklagt" not in rader[0] and ">uenige<" not in rader[0]
+    assert '<th scope="col">Samme uke</th>' not in side
 
 
 def test_undertittelen_sier_hvem_som_oppgir_arten():

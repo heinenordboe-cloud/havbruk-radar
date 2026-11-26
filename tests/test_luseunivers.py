@@ -86,6 +86,37 @@ def test_tilstanden_og_samme_uke_spor_den_samme_regelen(monkeypatch):
     assert nettsted.fisk_mot_lus(lok)[0]["konflikt"] is False
 
 
+@pytest.mark.parametrize("utenfor", [LAND, SLAKT], ids=["land", "slaktemerd"])
+def test_samme_uke_har_ingen_paastand_utenfor_tellingen(utenfor):
+    """16c, tillegg 6: «Samme uke» følger tilstanden. Uka er hentet og
+    lokaliteten står i den, men BarentsWatch teller ikke lus der: ingen
+    verdi i raden, og `utenfor` sier hvorfor.
+
+    MÅLT 26.11.2026 på bygget av 75d71d9 mot tidsaksen: 158 celler på 67
+    sider viste «brakklagt» for en uke utenfor tellingen."""
+    uke = _uke_raa(dato="2026-10-26", **utenfor)
+    lok = dict(_lok(uke), biolag={"maaneder": [
+        {"dato": "2026-10-31", "har_fisk": "Ja", "arter": "Laks"}]})
+    rad = nettsted.fisk_mot_lus(lok)[0]
+    assert rad["bw"] is None and rad["utenfor"] is True
+    assert rad["uke"] == "2026-10-26" and rad["konflikt"] is False
+    assert rad["fisk_herkomst"]["gjelder"] == "2026-10-31"
+
+
+def test_samme_uke_i_sjo_har_barentswatchs_paastand():
+    uke = _uke_raa(dato="2026-10-26", brakklagt="True",
+                   lus_er_rapportert="False", voksne_hunnlus="")
+    lok = dict(_lok(uke), biolag={"maaneder": [
+        {"dato": "2026-10-31", "har_fisk": "Nei", "arter": ""}]})
+    rad = nettsted.fisk_mot_lus(lok)[0]
+    assert rad["utenfor"] is False and rad["bw"]["vist"] == "brakklagt"
+    assert rad["bw"]["herkomst"]["gjelder"] == "2026-10-26"
+    # En uke som ikke er hentet ennå, er ikke «utenfor»: den mangler.
+    lok["lus_serie"] = []
+    rad = nettsted.fisk_mot_lus(lok)[0]
+    assert rad["bw"] is None and rad["utenfor"] is False and rad["uke"] == ""
+
+
 def test_nedlastingen_har_kildens_brakklagt():
     uke = _uke_raa(dato="2026-10-26", **LAND)
     tekst = nettsted.csv_tekst(_lok(uke), ["Data levert av BarentsWatch"],
