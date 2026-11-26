@@ -120,3 +120,22 @@ def test_ingen_brudd_paa_wcag_21_aa(side, tjener, sti):
     funnet = brudd(side, tjener + sti)
     assert not funnet, f"{sti}: " + "; ".join(
         f"{b['regel']} ({b['alvor']}, {b['antall']}): {b['forste']}" for b in funnet)
+
+
+@trenger_bygg
+def test_lokalitetssiden_har_ingen_brudd_paa_smal_skjerm(side, tjener):
+    """Syklusstripa og lusegrafen har egne tegninger for smal skjerm (16c),
+    og axe ser bare det som vises. På 1440 over prøves de brede; her de
+    smale, på 390."""
+    side.set_viewport_size({"width": 390, "height": 844})
+    try:
+        sti = "/lokalitet/31397/"
+        funnet = brudd(side, tjener + sti)
+        synlig = side.evaluate("""() => [...document.querySelectorAll(
+            '#lakselus svg')].filter(s => s.getBoundingClientRect().width > 0)
+            .map(s => s.getAttribute('class'))""")
+    finally:
+        side.set_viewport_size({"width": 1440, "height": 900})
+    assert synlig == ["syklusstripe kun-smal", "lusegraf lusegraf--kort"], synlig
+    assert not funnet, f"{sti} @ 390: " + "; ".join(
+        f"{b['regel']} ({b['alvor']}, {b['antall']}): {b['forste']}" for b in funnet)

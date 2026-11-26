@@ -1103,6 +1103,94 @@ def test_grafen_kan_leses_soyle_for_soyle_med_piltastene(side, tjener, sti):
     assert aktiv.get_attribute("data-tips") == siste
 
 
+# ---- syklusstripa og lusegrafen: to tegninger, én vises (16c) ------------
+#
+# Stripa og grafen står i markupen i to tegninger hver, og beholderen
+# `.syklus` velger etter sin egen bredde. Prøvene måler det nettleseren
+# viser: hvilke tegninger som er synlige, hvor store etikettene er, og at
+# den brede stripa står på grafens akse.
+
+_SYKLUS_JS = """() => {
+  const boks = e => { const b = e.getBoundingClientRect();
+    return {v: Math.round(b.left * 10) / 10, b: Math.round(b.width * 10) / 10,
+            topp: Math.round(b.top + scrollY), bunn: Math.round(b.bottom + scrollY)}; };
+  const synlige = sel => [...document.querySelectorAll(sel)]
+    .filter(e => e.getBoundingClientRect().width > 0);
+  const tegning = s => ({klasse: s.getAttribute("class"), ...boks(s),
+    enhet: s.getBoundingClientRect().width / s.viewBox.baseVal.width,
+    skrift: [...s.querySelectorAll("text")].map(t =>
+      parseFloat(getComputedStyle(t).fontSize) * s.getBoundingClientRect().width
+      / s.viewBox.baseVal.width)});
+  return {stripe: synlige("#lakselus svg.syklusstripe").map(tegning),
+          graf: synlige("#lakselus svg.lusegraf").map(tegning),
+          spalte: boks(document.querySelector("#lakselus")).b,
+          i_hovedspalta: !!document.querySelector(".lok-tidslinje .syklus"),
+          i_hoyrespalta: !!document.querySelector(".lok-tilstand .syklus"),
+          dokument: document.documentElement.scrollWidth, vindu: innerWidth};
+}"""
+
+
+def _syklus(side, tjener, bredde: int, sti: str = "/lokalitet/31397/") -> dict:
+    side.set_viewport_size({"width": bredde, "height": 900})
+    try:
+        side.goto(tjener + sti, wait_until="load")
+        side.evaluate("document.fonts.ready")
+        return side.evaluate(_SYKLUS_JS)
+    finally:
+        side.set_viewport_size({"width": BREDDE, "height": 844})
+
+
+def test_paa_390_er_stripa_og_grafen_tegnet_for_smal_skjerm(side, tjener):
+    """16c, tillegg 1 og 3. Den lange grafen var 358×88 px på 390, med
+    akseetiketter på 4,4 px (MÅLT 26.11.2026 på bygget av 75d71d9). Nå
+    vises tegningene som er laget for bredden: stripa med én rad per år,
+    og lus mot grensa for de siste 104 ukene. Én enhet er én piksel, og
+    ingen etikett er under 12 px."""
+    m = _syklus(side, tjener, 390)
+    assert [s["klasse"] for s in m["stripe"]] == ["syklusstripe kun-smal"], m["stripe"]
+    assert [g["klasse"] for g in m["graf"]] == ["lusegraf lusegraf--kort"], m["graf"]
+    stripe, graf = m["stripe"][0], m["graf"][0]
+    assert m["spalte"] == 358 and stripe["b"] == graf["b"] == 358
+    assert abs(stripe["enhet"] - 1) < 0.01 and abs(graf["enhet"] - 1) < 0.01
+    assert stripe["skrift"] and min(stripe["skrift"]) >= 12, stripe["skrift"]
+    assert graf["skrift"] and min(graf["skrift"]) >= 12, graf["skrift"]
+    assert m["dokument"] <= m["vindu"]
+    # Stripa står i hovedspalta, etter tilstanden, og ikke i den klebrige.
+    assert m["i_hovedspalta"] and not m["i_hoyrespalta"]
+    assert stripe["bunn"] <= graf["topp"], "grafen står ikke under stripa"
+
+
+def test_paa_1440_staar_stripa_rett_over_den_lange_grafen_paa_samme_akse(side, tjener):
+    """16c, tillegg 3. Den brede stripa og den lange grafen har samme
+    tegneflate (900 enheter) og samme venstrekant og bredde på skjermen,
+    så en periode i stripa står over søylene for de samme ukene. Stripa
+    står tett på grafen, uten annet imellom."""
+    m = _syklus(side, tjener, 1440)
+    assert [s["klasse"] for s in m["stripe"]] == ["syklusstripe kun-bred"], m["stripe"]
+    assert [g["klasse"] for g in m["graf"]] == ["lusegraf"], m["graf"]
+    stripe, graf = m["stripe"][0], m["graf"][0]
+    assert (stripe["v"], stripe["b"]) == (graf["v"], graf["b"])
+    assert abs(stripe["enhet"] - graf["enhet"]) < 1e-6
+    assert 0 <= graf["topp"] - stripe["bunn"] <= 16, (stripe, graf)
+    assert m["i_hovedspalta"] and not m["i_hoyrespalta"]
+
+
+@pytest.mark.parametrize("bredde, ventet", [(768, "smal"), (1024, "smal"), (1280, "bred")])
+def test_beholderen_velger_tegning_etter_spaltas_bredde(side, tjener, bredde, ventet):
+    """Valget følger SPALTA, ikke vinduet. På 1024 er vinduet bredt og
+    spalta 517 px (to spalter): den lange grafen ville hatt etiketter på
+    6,3 px der. Grensa er 45rem, 720 px."""
+    m = _syklus(side, tjener, bredde)
+    klasser = [s["klasse"] for s in m["stripe"]] + [g["klasse"] for g in m["graf"]]
+    if ventet == "smal":
+        assert m["spalte"] < 720 and klasser == [
+            "syklusstripe kun-smal", "lusegraf lusegraf--kort"], (m["spalte"], klasser)
+    else:
+        assert m["spalte"] >= 720 and klasser == [
+            "syklusstripe kun-bred", "lusegraf"], (m["spalte"], klasser)
+    assert m["dokument"] <= m["vindu"]
+
+
 # ---- lenkeradene på 390 -------------------------------------------------
 
 _LINJER_I = """sel => [...document.querySelectorAll(sel)].map(e => {

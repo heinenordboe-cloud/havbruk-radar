@@ -689,3 +689,348 @@ def test_den_korte_grafen_teller_som_kilde_for_grensa():
     kort = nettsted.kortgraf(rader, _data(rader))
     assert kort["grense"] and "sjotemperatur" in nettsted.lokalitetskilder(
         {"kortgraf": kort, "paastander": {}, "bevis": []})
+
+
+# ============================================ stripa på portens bygg (5)
+#
+# TEGNINGENE LESES TILBAKE TIL UKER. Den brede stripa har aksen i
+# `data-fra` og `data-uker`, og hvert løp er en `<rect>` med x og bredde på
+# lusegrafens akse. Den smale har én sti per tegn, og hver delsti er et
+# løp i en årsrad. Begge leses her uten nettsted.py sine tegnefunksjoner,
+# og holdes mot tidsaksen med en tabell som står HER: prøven skal ikke
+# kunne bli grønn av at koden den prøver, tar feil to steder.
+
+import random                # noqa: E402
+
+BRED_SVG = re.compile(
+    r'<svg class="syklusstripe kun-bred"[^>]*data-fra="([\d-]+)" data-uker="(\d+)"'
+    r'[^>]*>(.*?)</svg>', re.S)
+SMAL_SVG = re.compile(r'<svg class="syklusstripe kun-smal"[^>]*>(.*?)</svg>', re.S)
+GRUPPE = re.compile(r'<g class="ss-(\w+)" data-stripefelt="(\w+)"[^>]*>(.*?)</g>', re.S)
+REKT = re.compile(r'<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+">'
+                  r'<title>([^<]*)</title></rect>')
+STI = re.compile(r'<path class="ss-(\w+)"[^>]*\bd="([^"]*)"')
+DELSTI = re.compile(r"M([\d.]+) ([\d.]+)h([\d.]+)v([\d.]+)h-[\d.]+z")
+
+# Tidsaksens verdi -> tegnet på siden. Skrevet for seg, ikke importert.
+VENTET_TEGN = {
+    "grunn": {"fisk": "drift", "brakk": "brakk", "utenfor": "skravur",
+              "ukjent": "skravur"},
+    "lus": {"over": "over", "ikke_talt": "skravur"},
+    "behandling": {"ja": "behandling", "ukjent": "skravur"},
+}
+FELT = ("lus", "grunn", "behandling")
+
+
+def _mandag(start: str, i: int) -> str:
+    return (dt.date.fromisoformat(start) + dt.timedelta(weeks=i)).isoformat()
+
+
+def _les_bred(side: str) -> dict[str, dict[str, str]] | None:
+    """{felt: {mandag: tegn}} lest av den brede tegningen, eller None."""
+    m = BRED_SVG.search(side)
+    if not m:
+        return None
+    start, n, kropp = m.group(1), int(m.group(2)), m.group(3)
+    v, h = nettsted.GRAF_MARG["v"], nettsted.GRAF_MARG["h"]
+    steg = (nettsted.GRAF_BREDDE - v - h) / n
+    ut: dict[str, dict[str, str]] = {f: {} for f in FELT}
+    for tegn, felt, innhold in GRUPPE.findall(kropp):
+        for x, b, _tittel in REKT.findall(innhold):
+            x, b = float(x), float(b)
+            if tegn == "brakk":             # ringen står en halv enhet inn
+                x, b = x - 0.5, b + 1
+            i0 = round((x - v) / steg)
+            for i in range(i0, i0 + max(1, round(b / steg))):
+                uke = _mandag(start, i)
+                assert uke not in ut[felt], f"to tegn i samme uke: {felt} {uke}"
+                ut[felt][uke] = tegn
+    return ut
+
+
+def _les_smal(side: str) -> dict[str, dict[str, str]] | None:
+    """Det samme lest av den smale tegningen: rad er år, kolonne er uke."""
+    m = SMAL_SVG.search(side)
+    if not m:
+        return None
+    kropp = m.group(1)
+    aar0 = int(re.search(r'<text class="ss-aar"[^>]*>(\d{4})</text>', kropp).group(1))
+    plass, radhoyde = nettsted._feltplasser(FELT, nettsted.SMAL_FELT, nettsted.SMAL_LUFT)
+    stigning = radhoyde + nettsted.SMAL_RADLUFT
+    ut: dict[str, dict[str, str]] = {f: {} for f in FELT}
+    for tegn, d in STI.findall(kropp):
+        if tegn == "linje":
+            continue
+        for x, y, b, _h in DELSTI.findall(d):
+            x, y, b = float(x), float(y), float(b)
+            if tegn == "brakk":
+                x, y, b = x - 0.5, y - 0.5, b + 1
+            elif tegn == "behandling":      # én prikk per uke, midt i cella
+                x, b = x - 1.5, nettsted.SMAL_CELLE
+            rad = int(y // stigning)
+            felt = min(FELT, key=lambda f: abs(plass[f] - (y - rad * stigning)))
+            kol = round((x - nettsted.SMAL_ETIKETT) / nettsted.SMAL_CELLE)
+            for k in range(kol, kol + round(b / nettsted.SMAL_CELLE)):
+                uke = dt.date.fromisocalendar(aar0 + rad, k + 1, 1).isoformat()
+                assert uke not in ut[felt], f"to tegn i samme uke: {felt} {uke}"
+                ut[felt][uke] = tegn
+    return ut
+
+
+def _ventet(rader: list[dict]) -> dict[str, dict[str, str]]:
+    """{felt: {mandag: tegn}} slik tidsaksen sier det, for de tre feltene."""
+    ut: dict[str, dict[str, str]] = {f: {} for f in FELT}
+    for r in rader:
+        for felt in FELT:
+            tegn = VENTET_TEGN[felt].get(r[f"stripe__{felt}"])
+            if tegn:
+                ut[felt][r["mandag"]] = tegn
+    return ut
+
+
+@pytest.fixture(scope="module")
+def per_lokalitet(stripelaget) -> dict[str, list[dict]]:
+    return {str(k[0]): v.to_dicts() for k, v in stripelaget.tabell.partition_by(
+        "lokalitet", as_dict=True, maintain_order=True).items()}
+
+
+def _har_merke(ventet: dict) -> bool:
+    return any(t != "skravur" for felt in ventet.values() for t in felt.values())
+
+
+@trenger_bygg
+def test_stripa_paa_siden_er_tidsaksens_celler(per_lokalitet):
+    """Hver lokalitetsside: stripa står der når, og bare når, tidsaksen har
+    noe å vise, og hver uke i hvert felt har tegnet tidsaksen sier, i begge
+    tegningene.
+
+    MÅLT 26.11.2026: 1 031 sider med minst én uke fisk eller brakk, og
+    752 som er utenfor lusetellingen eller mangler i hver uke.
+    """
+    feil, med, uten = [], 0, 0
+    for fil in _lokalitetssider():
+        loknr = fil.parent.name
+        side = fil.read_text(encoding="utf-8")
+        ventet = _ventet(per_lokalitet.get(loknr, []))
+        bred, smal = _les_bred(side), _les_smal(side)
+        if not _har_merke(ventet):
+            uten += 1
+            if bred is not None or smal is not None or "syklusstripe" in side:
+                feil.append((loknr, "stripe uten noe å vise"))
+            continue
+        med += 1
+        for navn, lest in (("bred", bred), ("smal", smal)):
+            if lest is None:
+                feil.append((loknr, navn, "mangler"))
+            elif lest != ventet:
+                felt = next(f for f in FELT if lest[f] != ventet[f])
+                ulike = sorted(set(lest[felt].items()) ^ set(ventet[felt].items()))
+                feil.append((loknr, navn, felt, ulike[:3]))
+    assert not feil, f"{len(feil)} funn: {feil[:5]}"
+    assert med > 900 and uten > 500, (med, uten)
+
+
+@trenger_bygg
+def test_fem_tilfeldige_lokaliteter_og_uker_stemmer_med_tidsaksen(stripelaget,
+                                                                  per_lokalitet):
+    """Oppdragets prøve, ordrett: fem tilfeldige lokaliteter og uker på en
+    bygget side mot tidsaksen. Utvalget trekkes med siste lusetalluke som
+    frø, så det er nytt hver uke og det samme i to kjøringer av samme bygg.
+    """
+    rng = random.Random(stripelaget.siste_uke)
+    kandidater = sorted(l for l, r in per_lokalitet.items() if _har_merke(_ventet(r))
+                        and (NETTSTED / "lokalitet" / l / "index.html").exists())
+    trukket = []
+    for loknr in rng.sample(kandidater, 5):
+        rader = per_lokalitet[loknr]
+        rad = rng.choice(rader)
+        side = (NETTSTED / "lokalitet" / loknr / "index.html").read_text("utf-8")
+        bred, smal = _les_bred(side), _les_smal(side)
+        for felt in FELT:
+            ventet = VENTET_TEGN[felt].get(rad[f"stripe__{felt}"])
+            sett = (bred[felt].get(rad["mandag"]), smal[felt].get(rad["mandag"]))
+            assert sett == (ventet, ventet), (
+                f"{loknr} {visningsord.uke(rad['mandag'])} {felt}: tidsaksen sier "
+                f"{rad[f'stripe__{felt}']!r}, siden tegner {sett}")
+        trukket.append((loknr, rad["mandag"]))
+    assert len(trukket) == 5
+
+
+@trenger_bygg
+def test_ingen_behandlingscelle_etter_at_feltet_er_dodt(per_lokalitet):
+    """Etter `kilder.lusetall.dodt_fra` fyller ikke kilden behandling. På
+    siden har ingen uke fra den datoen et tegn i behandlingsfeltet, verken
+    behandling eller skravur, i noen av tegningene eller i teksten."""
+    import paastand
+    dodt = paastand.dodt_fra("lusetall")["har_medikamentell_behandling"]
+    funn, sett = [], 0
+    for fil in _lokalitetssider():
+        side = fil.read_text(encoding="utf-8")
+        for navn, lest in (("bred", _les_bred(side)), ("smal", _les_smal(side))):
+            if lest is None:
+                continue
+            sett += len(lest["behandling"])
+            etter = sorted(u for u in lest["behandling"] if u >= dodt)
+            if etter:
+                funn.append((fil.parent.name, navn, etter[:3]))
+        for aar, linjer in re.findall(r"<div><dt>(\d{4})</dt>(.*?)</div>", side, re.S):
+            if int(aar) >= int(dodt[:4]) and "behandling" in linjer:
+                funn.append((fil.parent.name, "tekst", aar))
+    assert sett > 10_000, f"prøven har ikke sett behandling: {sett} uker"
+    assert not funn, f"{len(funn)} funn: {funn[:5]}"
+
+
+def _side_for(loknr: str) -> str:
+    return (NETTSTED / "lokalitet" / loknr / "index.html").read_text(encoding="utf-8")
+
+
+def _maanedsrad(side: str, maanedsslutt: str) -> str:
+    tabell = MAANEDSTABELL.search(side)
+    m = re.search(rf'<tr data-kilde="biomasselag" data-gjelder="{maanedsslutt}".*?</tr>',
+                  tabell.group() if tabell else "", re.S)
+    return " ".join(re.sub(r"<[^>]+>", " ", m.group()).split()) if m else ""
+
+
+@trenger_bygg
+def test_hendneset_viser_ingen_brakklegging_for_et_kveiteanlegg_paa_land(per_lokalitet):
+    """Hendneset (10204), det ene eksemplet i «09» (gjengitt i
+    havbruk-analyse analyse/a2-uenige-registre/REGLER.md): biomasselaget
+    sa fisk, BarentsWatch «brakklagt». BarentsWatch teller ikke lus der
+    (kveite, på land), så flagget er ingen påstand om fisken. Siden har
+    ingen stripe, ingen «brakklagt» fra BarentsWatch og ingen lakselus i
+    tilstanden, og sier at lusetellingen ikke gjelder anlegget."""
+    rader = per_lokalitet["10204"]
+    assert {r["stripe__grunn"] for r in rader} == {"utenfor"}
+    side = _side_for("10204")
+    assert "syklusstripe" not in side and "Uker i drift" not in side
+    assert '<h2 id="lus-tittel">Lakselus, voksne hunnlus per fisk</h2>' in side
+    flat = " ".join(re.sub(r"<[^>]+>", " ", side).split())
+    assert f"Lusetellingen gjelder ikke anlegget i {len(rader)} av {len(rader)} uker" in flat
+    assert 'data-felt="brakklagt"' not in side and "<dt>Lakselus</dt>" not in side
+    assert "produksjonsperiode" not in side
+    # Biomasselagets rapport står, med sin kilde og sin dato.
+    assert _maanedsrad(side, "2025-12-31").startswith("31.12.2025 Ja Fiskeridir. · 31.12.2025 Kveite")
+
+
+@trenger_bygg
+def test_hillersvik_viser_brakk_i_uke_40_selv_om_biomasselaget_sier_fisk(per_lokalitet):
+    """Hillersvik (10300), det andre eksemplet i «09»: «Ja, Laks» per
+    30.09.2026 mot «brakklagt» i uke 40. Stripa viser det kilden sa, uten
+    å tolke: uke 40/2026 er brakklagt i begge tegningene, og raden for
+    30.09 har begge påstandene, merket uenige. Ved 31.08 (uke 36) var de
+    enige."""
+    uker = {r["mandag"]: r["stripe__grunn"] for r in per_lokalitet["10300"]}
+    assert (uker["2026-08-31"], uker["2026-09-28"]) == ("fisk", "brakk")
+    side = _side_for("10300")
+    for lest in (_les_bred(side), _les_smal(side)):
+        assert (lest["grunn"]["2026-08-31"], lest["grunn"]["2026-09-28"]) == ("drift", "brakk")
+    sept = _maanedsrad(side, "2026-09-30")
+    assert sept.startswith("30.09.2026 Ja Fiskeridir. · 30.09.2026 Laks")
+    assert "brakklagt BarentsWatch · uke 40, 2026 uenige" in sept
+    aug = _maanedsrad(side, "2026-08-31")
+    assert "ikke brakklagt BarentsWatch · uke 36, 2026" in aug and "uenige" not in aug
+
+
+PERIODE = re.compile(r"<dt>(Inneværende|Forrige) produksjonsperiode</dt>\s*<dd>(.*?)</dd>", re.S)
+
+
+def _perioder_paa_siden(side: str) -> dict[str, str]:
+    """{«Inneværende»: «uke 44, 2025–uke 44, 2026», …} slik siden skriver dem."""
+    ut = {}
+    for navn, dd in PERIODE.findall(side):
+        m = re.search(r'<span class="fakta-bi">\s*(uke \d+, \d{4}(?:–uke \d+, \d{4})?)', dd)
+        if m:
+            ut[navn] = m.group(1)
+    return ut
+
+
+def _perioder_i_stripa(lest: dict, siste_uke: str) -> dict[str, str]:
+    """De to siste løpene i drift i den brede stripa, skrevet som periodene."""
+    uker = sorted(u for u, t in lest["grunn"].items() if t == "drift")
+    lop: list[list[str]] = []
+    for u in uker:
+        if lop and _mandag(lop[-1][-1], 1) == u:
+            lop[-1].append(u)
+        else:
+            lop.append([u])
+
+    def vist(l: list[str]) -> str:
+        return visningsord.uke(l[0]) + (
+            f"–{visningsord.uke(l[-1])}" if l[-1] != l[0] else "")
+
+    if not lop:
+        return {}
+    if lop[-1][-1] == siste_uke:
+        return {"Inneværende": vist(lop[-1])} | (
+            {"Forrige": vist(lop[-2])} if len(lop) > 1 else {})
+    return {"Forrige": vist(lop[-1])}
+
+
+@trenger_bygg
+def test_stripa_har_de_samme_grensene_som_produksjonsperiodene(stripelaget):
+    """16c tillegg 2: brakkleggingen vises nå ett sted til, og stripa skal
+    ikke si noe annet enn periodene under den. For Kviksholmen (10041) er
+    periodene på siden de to siste løpene i drift i stripa, uke for uke.
+    Hendneset (10204) har verken perioder eller stripe.
+
+    Over alle sidene med stripe: periodene er stripas løp. Stripa leser
+    tidsaksen og periodene lusetallserien, så prøven holder to veier til
+    de samme grensene sammen.
+    """
+    side = _side_for("10041")
+    paa_siden = _perioder_paa_siden(side)
+    assert set(paa_siden) == {"Inneværende", "Forrige"}
+    assert paa_siden == _perioder_i_stripa(_les_bred(side), stripelaget.siste_uke)
+    assert _perioder_paa_siden(_side_for("10204")) == {} and _les_bred(_side_for("10204")) is None
+
+    ulike, sett = [], 0
+    for fil in _lokalitetssider():
+        side = fil.read_text(encoding="utf-8")
+        lest = _les_bred(side)
+        if lest is None:
+            continue
+        sett += 1
+        a, b = _perioder_paa_siden(side), _perioder_i_stripa(lest, stripelaget.siste_uke)
+        if a != b:
+            ulike.append((fil.parent.name, a, b))
+    assert sett > 900
+    assert not ulike, f"{len(ulike)} av {sett} sider: {ulike[:4]}"
+
+
+@trenger_bygg
+def test_uker_i_drift_paa_siden_er_lopet_i_tidsaksen(stripelaget, per_lokalitet):
+    """16c punkt 2: tallet er ukene siden siste brakklegging slik tidsaksen
+    sier dem, og datoen er siste uke hos kilden."""
+    blokk = re.compile(r'<dl class="fakta fakta--tett" aria-label="Drift" data-kilde="lusetall" '
+                       r'data-gjelder="([\d-]+)" data-nivaa="regnet">(.*?)</dl>', re.S)
+    feil, drift, brakk, uten = [], 0, 0, 0
+    for fil in _lokalitetssider():
+        loknr = fil.parent.name
+        side = fil.read_text(encoding="utf-8")
+        m = blokk.search(side)
+        grunn = [r["stripe__grunn"] for r in per_lokalitet.get(loknr, [])]
+        siste = grunn[-1] if grunn else None
+        naar_siste = per_lokalitet[loknr][-1]["mandag"] if grunn else ""
+        if siste not in ("fisk", "brakk") or naar_siste != stripelaget.siste_uke:
+            uten += 1
+            if m:
+                feil.append((loknr, "tall uten at siste uke er fisk eller brakk"))
+            continue
+        # Løpet av like uker som ender i siste uke.
+        lengde = len(grunn) - max((i for i, g in enumerate(grunn) if g != siste), default=-1) - 1
+        fra = per_lokalitet[loknr][len(grunn) - lengde]["mandag"]
+        if not m:
+            feil.append((loknr, "mangler"))
+            continue
+        tall = int(re.sub(r"\D", "", re.search(
+            r'<span data-felt="uker_i_drift">([^<]*)</span>', m.group(2)).group(1)))
+        flat = " ".join(re.sub(r"<[^>]+>", " ", m.group(2)).split())
+        ventet = lengde if siste == "fisk" else 0
+        ord_ = "siden" if siste == "fisk" else "brakklagt siden"
+        if (m.group(1), tall) != (stripelaget.siste_uke, ventet) \
+                or f"{ord_} {visningsord.uke(fra)}" not in flat:
+            feil.append((loknr, tall, ventet, flat[:80]))
+        drift += siste == "fisk"
+        brakk += siste == "brakk"
+    assert not feil, f"{len(feil)} funn: {feil[:5]}"
+    assert drift > 300 and brakk > 200 and uten > 500, (drift, brakk, uten)
