@@ -294,11 +294,36 @@ kan stå som den er. Typene er lenker til typesidene.
 - Tiltaksgrensa er en stiplet `--rust`-linje i trapper: BarentsWatchs
   «Lusegrense uke» for lokaliteten, uke for uke (`sjotemperatur.lusegrense`).
   Brudd der kilden ikke oppgir noen; aldri en konstant vi har satt.
-- Brakklagte uker er et grått bånd. Tomrom er ingen rapport, ikke null.
+- Brakkleggingen står i syklusstripa, ikke i grafen. Tomrom er ingen
+  rapport, ikke null.
 - Svake vannrette hjelpelinjer, ingen ramme.
 - Grafen er ett tabulatorstopp. Piltastene, Home og End går gjennom
   søylene; søylen i fokus er blekk, og verdien leses av en skjult
   statuslinje.
+- Under 45rem i spalta står lus mot grensa for de siste 104 ukene i
+  stedet for den lange grafen, tegnet for 390 px med etiketter på 12 px.
+  Den lange grafen var 358×88 px der, med etiketter på 4,4 px.
+
+### Syklusstripa (avsnitt 10)
+
+Én celle per uke på lokalitetssiden, lest av tidsaksen
+(`tidsakse.stripelag()`, `nettsted.syklusstripe()`). Malen regner
+ingenting.
+
+- Tre felt: lus mot grensa, drift eller brakklagt, og behandling.
+- Hvert tegn har en form, ikke bare en farge: flate (i drift), ring
+  (brakklagt), skravur (kilden oppgir ikke noe), strek over båndet (lus
+  på eller over grensa) og prikker under (behandling).
+- Ringen er `--ink-dempet`, 5,46:1 mot arket. Fargene holdes av
+  `test_kontrast.py`.
+- To tegninger står i markupen, og `.syklus` velger etter sin egen
+  bredde (`@container`), ikke vinduets. Under 45rem: én rad per år,
+  tegnet for 390 px. Fra 45rem: ett bånd per felt over den lange grafen,
+  på samme akse.
+- Et felt kilden har sluttet å fylle, er tomt etter datoen, ikke «nei».
+  En tynn linje under feltet går så langt kilden fyller det.
+- Stripa står også som tekst under, perioder år for år, av de samme
+  cellene.
 
 ### Kart (avsnitt 10)
 
