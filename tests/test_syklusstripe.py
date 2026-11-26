@@ -649,6 +649,30 @@ def test_den_korte_grafen_teller_uker_utenfor_tellingen_for_seg():
             g["hull_uforklart"]) == (7, 3, 4, 0)
 
 
+def test_et_aarstall_som_ikke_faar_plass_under_den_korte_grafen_staar_ikke():
+    """Årstallet er midtstilt på årsskiftet. De første ukene i et nytt år
+    står skiftet ved høyre kant, og etiketten ville stått inntil 10,9
+    enheter utenfor tegneflata og blitt klipt. Den står fra uka den får
+    plass: fire uker etter skiftet."""
+    def aarstall(uker: int) -> list[str]:
+        rader = _uker(_med_tall(uker))
+        g = nettsted.kortgraf(rader, _data(rader))
+        for a in g["aar"]:
+            assert nettsted.KORTGRAF_AARSTALL / 2 <= a["x"] \
+                <= g["bredde"] - nettsted.KORTGRAF_AARSTALL / 2, a
+        return [a["etikett"] for a in g["aar"]]
+
+    # 156 uker fra uke 1, 2012 slutter i uke 52, 2014. Uke 1, 2015 er nr. 157.
+    assert aarstall(156) == ["2014"]
+    assert aarstall(157) == ["2014"], "skiftet til 2015 i siste uke: ingen plass"
+    assert aarstall(160) == ["2014"], "tre uker etter skiftet: fortsatt ikke"
+    assert aarstall(161) == ["2014", "2015"], "fire uker etter: plass"
+    # Den lange grafen er urørt: årstallet står også i uka for skiftet.
+    serie = [dict(_uke_raa(), dato=r["mandag"], voksne_hunnlus="0.3")
+             for r in _uker(_med_tall(157))]
+    assert [a["etikett"] for a in nettsted.lusegraf(serie)["aar"]] == ["2013", "2014", "2015"]
+
+
 def test_uten_ett_tall_i_vinduet_er_det_ingen_kort_graf():
     """En akse uten en eneste verdi er en ramme uten innhold. Siden sier
     da at de siste 104 ukene ikke har lusetall."""

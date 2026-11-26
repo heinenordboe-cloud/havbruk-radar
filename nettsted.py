@@ -4604,6 +4604,8 @@ KORTGRAF_UKER = 104
 KORTGRAF_BREDDE = 358
 KORTGRAF_HOYDE = 150
 KORTGRAF_MARG = {"v": 40, "h": 2, "o": 10, "u": 22}
+# Fire sifre i 13,2 enheters skrift: MÅLT 26.11.2026 i Chromium, 31,7.
+KORTGRAF_AARSTALL = 32.0
 
 # Trinnene en y-akse får lov å bruke. Et «pent» tall er ikke en estetisk
 # sak: 0,4 og 0,8 leses som fjerdedeler, 0,37 leses ikke som noe.
@@ -4629,7 +4631,8 @@ def _grafskala(maks: float) -> tuple[float, float]:
 
 def lusegraf(serie: list[dict], akse: tuple[str, int] | None = None, *,
              bredde: int = GRAF_BREDDE, hoyde: int = GRAF_HOYDE,
-             marg: dict | None = None, aarsbredde: int = 34) -> dict | None:
+             marg: dict | None = None, aarsbredde: int = 34,
+             aarstall: float = 0.0) -> dict | None:
     """Geometrien til lusegrafen, eller None når det ikke er noe å tegne.
 
     `akse` er (første mandag, antall uker) når grafen skal stå på en akse
@@ -4841,6 +4844,14 @@ def lusegraf(serie: list[dict], akse: tuple[str, int] | None = None, *,
 
     aar = [{"x": x(k), "etikett": str(isoaar(k))}
            for k in range(1, ukeplasser) if isoaar(k) != isoaar(k - 1)]
+    # ET ÅRSTALL SOM IKKE FÅR PLASS, STÅR IKKE. Etiketten er midtstilt på
+    # årsskiftet, og de første ukene i et nytt år står skiftet ved høyre
+    # kant. `aarstall` er bredden på fire sifre i grafens skrift. REGNET
+    # 26.11.2026 for den korte grafen (104 uker på 316 enheter): «2027»
+    # ville stått 10,9 enheter utenfor tegneflata den første uka og 1,7
+    # den fjerde, og blitt klipt. Den lange grafen har 0,1 enhet i én uke
+    # og er urørt: standarden 0 tar ikke ut noe.
+    aar = [a for a in aar if aarstall / 2 <= a["x"] <= bredde - aarstall / 2]
     if aar:
         hver = max(1, math.ceil(len(aar) * aarsbredde / plott_b))
         aar = aar[::hver]
@@ -5576,7 +5587,8 @@ def kortgraf(rader, data: Stripedata | None) -> dict | None:
              if start <= u["mandag"] <= data.siste_uke
              and u.get("stripe__grunn_ukjent") not in uten_rad]
     graf = lusegraf(serie, (start, KORTGRAF_UKER), bredde=KORTGRAF_BREDDE,
-                    hoyde=KORTGRAF_HOYDE, marg=KORTGRAF_MARG, aarsbredde=44)
+                    hoyde=KORTGRAF_HOYDE, marg=KORTGRAF_MARG, aarsbredde=44,
+                    aarstall=KORTGRAF_AARSTALL)
     if graf is None:
         return None
     return dict(graf, vindu_fra=start, vindu_til=data.siste_uke,
