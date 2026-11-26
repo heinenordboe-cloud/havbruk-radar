@@ -718,12 +718,12 @@
         {% endfor %}
       </g>
 
+      {#- ÉN SØYLE PER LINJE, UTEN INNRYKK. Innrykk og linjeskift var 24 tegn
+          per søyle, og Oterneset (31397) har 567 i den lange grafen: MÅLT
+          26.11.2026, 69 535 byte med og 57 059 uten. #}
       <g class="soyler">
-        {% for s in g.soyler %}
-        <rect x="{{ s.x }}" y="{{ s.y }}" width="{{ g.soylebredde }}"
-              height="{{ s.h }}"{% if s.over %} class="over"{% endif %}><title>{{ s.uke }}: {{ s.verdi }}{% if s.over %}, på eller over tiltaksgrensa{% endif %}</title></rect>
-        {% endfor %}
-      </g>
+{% for s in g.soyler %}<rect x="{{ s.x }}" y="{{ s.y }}" width="{{ g.soylebredde }}" height="{{ s.h }}"{% if s.over %} class="over"{% endif %}><title>{{ s.uke }}: {{ s.verdi }}{% if s.over %}, på eller over tiltaksgrensa{% endif %}</title></rect>
+{% endfor %}      </g>
 
       {# TILTAKSGRENSA ER KILDENS, uke for uke — se `lusegraf()`. Over
          søylene, så den ikke skjules av en høy uke. #}
