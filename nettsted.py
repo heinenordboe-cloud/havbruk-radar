@@ -4589,13 +4589,21 @@ GRAF_LUFT_UNDER = 5
 # punkt 3 og tillegg 1). Den lange grafen er 900 enheter bred og blir
 # 358 px på en telefon: MÅLT 25.11.2026 (D1) 358×88 px med akseetiketter
 # på 4,4 px. Den korte er tegnet i 358 enheter, bredden på spalta på 390
-# (390 minus 16 px marg på hver side), så én enhet er én piksel der og
-# etikettene (12 px i stilarket) står i full størrelse. Samme tegneflate
-# som den smale stripa (`SMAL_BREDDE`), som den står under.
+# (390 minus 16 px marg på hver side), så én enhet er én piksel der.
+# Samme tegneflate som den smale stripa (`SMAL_BREDDE`), som den står
+# under, og samme etikettspalte (`SMAL_ETIKETT`): plottet begynner der
+# stripas uker begynner.
+#
+# ETIKETTSPALTA ER 40 ENHETER. MÅLT 26.11.2026 i Chromium med 32: «0,25»
+# sto 0,9 px utenfor tegneflata på 390, på de 60 av 926 sidene som har
+# fire tegn i en y-etikett. Fire er det lengste trinnene gir for lusetall
+# (`GRAF_TRINN`). Under 390 krymper tegningen med spalta, 343 px på 375
+# og 328 på 360, og etikettene er derfor 13,2 enheter i stilarket:
+# 13,2 × 328 / 358 = 12,1 px på 360.
 KORTGRAF_UKER = 104
 KORTGRAF_BREDDE = 358
 KORTGRAF_HOYDE = 150
-KORTGRAF_MARG = {"v": 32, "h": 2, "o": 8, "u": 22}
+KORTGRAF_MARG = {"v": 40, "h": 2, "o": 10, "u": 22}
 
 # Trinnene en y-akse får lov å bruke. Et «pent» tall er ikke en estetisk
 # sak: 0,4 og 0,8 leses som fjerdedeler, 0,37 leses ikke som noe.

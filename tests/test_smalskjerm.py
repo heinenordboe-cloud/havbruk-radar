@@ -1120,7 +1120,11 @@ _SYKLUS_JS = """() => {
     enhet: s.getBoundingClientRect().width / s.viewBox.baseVal.width,
     skrift: [...s.querySelectorAll("text")].map(t =>
       parseFloat(getComputedStyle(t).fontSize) * s.getBoundingClientRect().width
-      / s.viewBox.baseVal.width)});
+      / s.viewBox.baseVal.width),
+    // Hvor langt etikettene står innenfor tegneflatas venstre og høyre
+    // kant. Negativt er en etikett som stikker ut og blir klipt.
+    kant: [...s.querySelectorAll("text")].map(t => { const r = t.getBoundingClientRect(),
+      b = s.getBoundingClientRect(); return Math.min(r.left - b.left, b.right - r.right); })});
   return {stripe: synlige("#lakselus svg.syklusstripe").map(tegning),
           graf: synlige("#lakselus svg.lusegraf").map(tegning),
           spalte: boks(document.querySelector("#lakselus")).b,
@@ -1158,6 +1162,37 @@ def test_paa_390_er_stripa_og_grafen_tegnet_for_smal_skjerm(side, tjener):
     # Stripa står i hovedspalta, etter tilstanden, og ikke i den klebrige.
     assert m["i_hovedspalta"] and not m["i_hoyrespalta"]
     assert stripe["bunn"] <= graf["topp"], "grafen står ikke under stripa"
+
+
+def _side_med_lang_y_etikett() -> str | None:
+    """Første lokalitetsside der den korte grafen har fire tegn i en
+    y-etikett («0,25»): det lengste trinnene gir for lusetall."""
+    kort = re.compile(r'<svg class="lusegraf lusegraf--kort".*?</svg>', re.S)
+    for fil in sorted(Path(os.environ["HAVBRUK_NETTSTED"]).glob("lokalitet/*/index.html")):
+        m = kort.search(fil.read_text(encoding="utf-8"))
+        if m and re.search(r'text-anchor="end">[^<]{4,}</text>', m.group(0)):
+            return f"/lokalitet/{fil.parent.name}/"
+    return None
+
+
+@pytest.mark.parametrize("bredde", (360, 375, 390))
+def test_etikettene_i_de_smale_tegningene_er_minst_12_px_ned_til_360(side, tjener, bredde):
+    """16c, tillegg 1: etiketter på minst 12 px, også der tegningen
+    krymper med spalta. MÅLT 26.11.2026 på bygget av 9a374f5: 12,0 px i
+    grafen på 390, 11,5 på 375 og 11,0 på 360; stripas årstall 11,9 på 360.
+
+    Og ingen etikett utenfor tegneflata: «0,25» sto 0,9 px utenfor
+    venstrekanten på 390, på 60 av 926 sider."""
+    sti = _side_med_lang_y_etikett()
+    assert sti, "ingen side med fire tegn i en y-etikett: sjekk prøven"
+    m = _syklus(side, tjener, bredde, sti)
+    stripe, graf = m["stripe"][0], m["graf"][0]
+    assert (stripe["klasse"], graf["klasse"]) == ("syklusstripe kun-smal",
+                                                  "lusegraf lusegraf--kort")
+    for tegning in (stripe, graf):
+        assert min(tegning["skrift"]) >= 12, (bredde, tegning["klasse"], min(tegning["skrift"]))
+        assert min(tegning["kant"]) >= 0, (bredde, tegning["klasse"], min(tegning["kant"]))
+    assert m["dokument"] <= m["vindu"]
 
 
 def test_paa_1440_staar_stripa_rett_over_den_lange_grafen_paa_samme_akse(side, tjener):

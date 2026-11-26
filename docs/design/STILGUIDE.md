@@ -301,8 +301,9 @@ kan stå som den er. Typene er lenker til typesidene.
   søylene; søylen i fokus er blekk, og verdien leses av en skjult
   statuslinje.
 - Under 45rem i spalta står lus mot grensa for de siste 104 ukene i
-  stedet for den lange grafen, tegnet for 390 px med etiketter på 12 px.
-  Den lange grafen var 358×88 px der, med etiketter på 4,4 px.
+  stedet for den lange grafen, tegnet for 390 px. Etikettene er minst
+  12 px på skjermen ned til 360 px bredde. Den lange grafen var
+  358×88 px på 390, med etiketter på 4,4 px.
 
 ### Syklusstripa (avsnitt 10)
 

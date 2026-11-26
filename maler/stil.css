@@ -2178,11 +2178,15 @@ figcaption {
   fill: var(--ink-dempet);
 }
 
-.ss-aar { font-size: 13px; text-anchor: end; }
+/* ETIKETTENE I DE SMALE TEGNINGENE ER 13,2 ENHETER, så de er minst 12 px
+   på skjermen ned til 360 px bredde. Tegningene er 358 enheter, én
+   piksel per enhet på 390, og krymper med spalta under det: 343 px på
+   375 og 328 på 360, og 13,2 × 328 / 358 = 12,1. MÅLT 26.11.2026 med 13
+   og 12 enheter: 11,9 og 11,0 px på 360. */
+.ss-aar { font-size: 13.2px; text-anchor: end; }
 .ss-aar-bred { font-size: 11px; }
 
-/* Den korte grafen er tegnet én til én for 390: 12 px er 12 px. */
-.lusegraf--kort .akse text { font-size: 12px; }
+.lusegraf--kort .akse text { font-size: 13.2px; }
 
 /* Tegnene i forklaringen, i samme form som i stripa. */
 .ss-t-drift,

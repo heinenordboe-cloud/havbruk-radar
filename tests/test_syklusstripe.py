@@ -623,9 +623,11 @@ def test_den_korte_grafen_er_de_siste_104_ukene_paa_en_tegneflate_for_390():
     assert (g["uker"], g["ukeplasser"], g["uker_med_tall"]) == (104, 104, 104)
     # 4 uker under grensa og 100 over: samme regel som den lange grafen.
     assert g["over"] == 100 and [b["over"] for b in g["soyler"][:5]] == [False] * 4 + [True]
-    # Grenselinja begynner ved plottets venstre kant, 32 enheter inn.
-    assert g["grense"]["verdier"] == "0,5" and g["plott_x"] == 32
-    assert re.match(r"M32(\.0)? ", g["grense"]["d"])
+    # Grenselinja begynner ved plottets venstre kant, 40 enheter inn: der
+    # stripas uker begynner, rett over.
+    assert g["grense"]["verdier"] == "0,5"
+    assert g["plott_x"] == nettsted.SMAL_ETIKETT == 40
+    assert re.match(r"M40(\.0)? ", g["grense"]["d"])
     assert g["soyler"][0]["uke"] == visningsord.uke(g["vindu_fra"])
 
 
@@ -686,8 +688,13 @@ def test_den_korte_grafen_staar_paa_siden_for_smal_skjerm():
     assert "Voksne hunnlus per fisk, de siste 104 ukene" in flat
     # Vinduet er 104 uker til og med siste uke: uke 12, 2012 til uke 11, 2014.
     assert "Én søyle per uke fra uke 12, 2012 til uke 11, 2014" in flat
+    # ETIKETTENE ER MINST 12 PX NED TIL 360. Tegningene er 358 enheter og
+    # krymper med spalta: 328 px på 360 (360 minus 16 px marg på hver side).
     css = (nettsted.MALER / "stil.css").read_text(encoding="utf-8")
-    assert re.search(r"\.lusegraf--kort \.akse text \{ font-size: 12px; \}", css)
+    for regel in (r"\.lusegraf--kort \.akse text \{ font-size: ([\d.]+)px; \}",
+                  r"\.ss-aar \{ font-size: ([\d.]+)px;"):
+        enheter = float(re.search(regel, css).group(1))
+        assert enheter * 328 / nettsted.SMAL_BREDDE >= 12, (regel, enheter)
     funn = publiseringsvakt.sidefunn("lokalitet/31397/index.html", side)
     assert not funn, [str(f) for f in funn]
 
