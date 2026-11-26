@@ -665,45 +665,44 @@
   </section>
 
 {# ---------------------------------------------------------------- 4
-   LAKSELUS. Grafen er 2/3 av siden bred på 1440 — nok for 765 uker,
-   og tilstanden står ved siden av mens man leser den. #}
-  <section class="seksjon blokk" id="lakselus" aria-labelledby="lus-tittel">
-    <h2 id="lus-tittel">Lakselus, voksne hunnlus per fisk</h2>
-    {% if lok.lus_siste_uke %}
-    {#- SISTE KOMPLETTE UKE, som etikett. Hvorfor den er fire uker gammel
-        står på /om/#lesing. #}
-    <p class="etikettlinje">Siste komplette uke: <time datetime="{{ lok.lus_siste_uke }}">{{ lok.lus_siste_uke|uke }}</time>
-      <span class="herkomst">{{ "lusetall"|kildekort }}</span></p>
-    {% endif %}
-    {% if lok.lusegraf %}
-    {% set g = lok.lusegraf %}
+   DRIFT OG LAKSELUS. Syklusstripa øverst, lusegrafen rett under den, på
+   samme tidsakse (16c).
 
+   TO TEGNINGER AV STRIPA, og beholderen `.syklus` velger etter sin egen
+   bredde (stilarket, `@container`):
+
+       smal   én rad per år og én celle per uke. Tegnet for 390 px, ikke
+              skalert ned.
+       bred   ett bånd per felt over den lange grafen, på samme akse, så
+              en brakkperiode står rett over ukene uten søyler.
+
+   Stripa leses av tidsaksen (`nettsted.syklusstripe()`), og viser bare
+   hva kilden sa. Den står i hovedspalta, ikke i den klebrige. #}
+{% macro lusgraf_svg(g, navn, kort=false) %}
     {# SØYLER OG IKKE EN KURVE: en kurve trekker en strek mellom to
        målinger og påstår dermed noe om uka imellom. Se `lusegraf()`.
 
        Uten stilark faller søylene til svart fyll og aksene forsvinner.
        Det er fortsatt et søylediagram. #}
-    <figure class="graf">
-    <svg class="lusegraf" viewBox="0 0 {{ g.bredde }} {{ g.hoyde }}"
+    <svg class="lusegraf{% if kort %} lusegraf--kort{% endif %}" viewBox="0 0 {{ g.bredde }} {{ g.hoyde }}"
          width="{{ g.bredde }}" height="{{ g.hoyde }}"
-         role="img" aria-labelledby="lusegraf-tittel lusegraf-tekst">
-      <title id="lusegraf-tittel">Voksne hunnlus per fisk,
-        {{ antall(g.uker, "uke", "uker") }}</title>
+         role="img" aria-labelledby="{{ navn }}-tittel {{ navn }}-tekst"{% if kort %} data-pagefind-ignore{% endif %}>
+      <title id="{{ navn }}-tittel">Voksne hunnlus per fisk,
+        {% if kort %}de siste {{ antall(g.vindu_uker, "uka", "ukene") }}{% else %}{{ antall(g.uker, "uke", "uker") }}{% endif %}</title>
       {#- DATOENE ER UKER, og står som uker (16c, tillegg 7): «uke 1, 2012»,
           ikke mandagen i ISO-form. #}
-      <desc id="lusegraf-tekst">Én søyle per uke fra
-        <time datetime="{{ g.fra }}">{{ g.fra|uke }}</time> til
-        <time datetime="{{ g.til }}">{{ g.til|uke }}</time>.
+      <desc id="{{ navn }}-tekst">Én søyle per uke fra
+        <time datetime="{{ g.vindu_fra if kort else g.fra }}">{{ (g.vindu_fra if kort else g.fra)|uke }}</time> til
+        <time datetime="{{ g.vindu_til if kort else g.til }}">{{ (g.vindu_til if kort else g.til)|uke }}</time>.
         {% if g.mangler %}{{ antall(g.mangler, "uke", "uker") }} der lokaliteten
         ikke står i kildens svar, står som tomrom på sin plass i tiden.{% endif %} Høyeste målte
         verdi er {{ g.maks }}. {{ antall(g.uker_med_tall, "uke", "uker") }} har tall, og i
         {{ antall(g.uten_tall, "uke", "uker") }} oppgir kilden ingenting — de har ingen
         søyle. {{ antall(g.nuller, "uke", "uker") }} er målt til null og har en hårstrek
-        på nullinja. Den lave stripa under aksen er uker lokaliteten var
-        brakklagt.{% if g.grense %} Den stiplede linja er tiltaksgrensa
+        på nullinja.{% if g.grense %} Den stiplede linja er tiltaksgrensa
         BarentsWatch oppgir for lokaliteten hver uke, {{ g.grense.verdier }}.{% endif %}
         {%- if g.over %} {{ antall(g.over, "uke", "uker") }} på eller over grensa står i rust.{% endif %}
-        Alle tallene står i tabellen under.</desc>
+        Tallene står i tabellen under og i nedlastingene.</desc>
 
       <g class="akse" aria-hidden="true">
         {% for l in g.linjer %}
@@ -732,20 +731,11 @@
         <path d="{{ g.grense.d }}"/>
       </g>
       {% endif %}
-
-      {# BRAKKLEGGING ER EN LAV STRIPE UNDER NULLINJA, ikke et bånd
-         over hele plottet. Et bånd i plottet leses som en verdi på
-         y-aksen, og brakklegging er ikke en luseverdi. #}
-      <g class="brakk" aria-hidden="true">
-        {% for b in g.baand %}
-        <rect x="{{ b.x }}" y="{{ g.brakk_y }}" width="{{ b.bredde }}"
-              height="{{ g.brakk_hoyde }}"/>
-        {% endfor %}
-      </g>
+      {#- BRAKKLEGGINGEN STO HER, som en lav grå stripe under nullinja, til
+          26.11.2026. Syklusstripa over viser den nå, med de samme ukene. #}
     </svg>
     <figcaption>
       <span class="tegn"><span class="tegn-rute tegn-soyle"></span>voksne hunnlus</span>
-      <span class="tegn"><span class="tegn-rute tegn-brakk"></span>brakklagt</span>
       {% if g.grense %}
       <span class="tegn"><span class="tegn-strek"></span>tiltaksgrense</span>
       {% endif %}
@@ -755,7 +745,118 @@
       <span class="tegn">tomrom: ingen rapport</span>
       <span class="tegn">hårstrek: målt null</span>
     </figcaption>
+{% endmacro %}
+  {#- STRIPA TEGNES når tidsaksen har noe å vise for lokaliteten. `lok.stripe`
+      finnes også for en lokalitet som er utenfor lusetellingen i hver uke,
+      og da er `vises` usann. #}
+  {% set s = lok.stripe if lok.stripe and lok.stripe.vises else none %}
+  <section class="seksjon blokk" id="lakselus" aria-labelledby="lus-tittel">
+    <h2 id="lus-tittel">{% if s %}Drift og lakselus, uke for uke{% else %}Lakselus, voksne hunnlus per fisk{% endif %}</h2>
+    {% if lok.lus_siste_uke %}
+    {#- SISTE KOMPLETTE UKE, som etikett. Hvorfor den er fire uker gammel
+        står på /om/#lesing. #}
+    <p class="etikettlinje">Siste komplette uke: <time datetime="{{ lok.lus_siste_uke }}">{{ lok.lus_siste_uke|uke }}</time>
+      <span class="herkomst">{{ "lusetall"|kildekort }}</span></p>
+    {% endif %}
+    {% if s or lok.lusegraf %}
+    <div class="syklus">
+    {% if s %}{% set sm = s.smal %}{% set br = s.bred %}
+    <figure class="graf syklusfigur" data-pagefind-ignore>
+      {#- TEGNFORKLARINGEN FØRST, og hvert tegn har en FORM, ikke bare en
+          farge: flate, ring, skravur, strek over båndet, prikker under. #}
+      <figcaption>
+        <span class="tegn"><span class="tegn-rute ss-t-drift"></span>i drift</span>
+        <span class="tegn"><span class="tegn-rute ss-t-brakk"></span>brakklagt</span>
+        <span class="tegn"><span class="tegn-rute ss-t-skravur"></span>ikke oppgitt</span>
+        <span class="tegn"><span class="tegn-rute ss-t-over"></span>lus over grensa</span>
+        {% if "behandling" in s.felt %}
+        <span class="tegn"><span class="tegn-rute ss-t-behandling"></span>behandling
+          {%- if s.behandling_til %}, oppgitt til {{ s.behandling_til[:4] }}{% endif %}</span>
+        {% endif %}
+        {% if "sykdom" in s.felt %}
+        <span class="tegn"><span class="tegn-rute ss-t-sykdom"></span>åpen sak hos Mattilsynet</span>
+        {% endif %}
+      </figcaption>
+      {#- SMAL: én rad per år, én celle per uke. Hvert tegn er én sti. #}
+      <svg class="syklusstripe kun-smal" viewBox="0 0 {{ sm.bredde }} {{ sm.hoyde }}"
+           width="{{ sm.bredde }}" height="{{ sm.hoyde }}" role="img"
+           aria-label="Drift, lus over grensa og behandling, uke for uke fra {{ s.fra|uke }} til {{ s.til|uke }}. Periodene står som tekst under.">
+        <defs><pattern id="ss-skr-s" width="4.5" height="4.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ss-skr" width="1.3" height="4.5"/></pattern></defs>
+        {% for a in sm.aar %}<text class="ss-aar" x="{{ sm.etikett_x }}" y="{{ a.y }}">{{ a.etikett }}</text>{% endfor %}
+        {% for st in sm.stier %}
+        <path class="ss-{{ st.tegn }}"{% if st.tegn == "skravur" %} fill="url(#ss-skr-s)"{% endif %} d="{{ st.d }}"/>
+        {% endfor %}
+        {% if sm.linjer %}<path class="ss-linje" d="{{ sm.linjer }}"/>{% endif %}
+      </svg>
+      {#- BRED: ett bånd per felt på lusegrafens akse. `data-fra` og
+          `data-uker` er aksen, så en prøve kan lese ukene av tegningen. #}
+      <svg class="syklusstripe kun-bred" viewBox="0 0 {{ br.bredde }} {{ br.hoyde if lok.lusegraf else br.hoyde_med_aar }}"
+           width="{{ br.bredde }}" height="{{ br.hoyde if lok.lusegraf else br.hoyde_med_aar }}" role="img"
+           data-fra="{{ s.fra }}" data-uker="{{ s.uker }}"
+           aria-label="Drift, lus over grensa og behandling, uke for uke fra {{ s.fra|uke }} til {{ s.til|uke }}. Periodene står som tekst under.">
+        <defs><pattern id="ss-skr-b" width="4.5" height="4.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ss-skr" width="1.3" height="4.5"/></pattern></defs>
+        {% for gr in br.grupper %}
+        <g class="ss-{{ gr.tegn }}" data-stripefelt="{{ gr.felt }}"{% if gr.tegn == "skravur" %} fill="url(#ss-skr-b)"{% endif %}>
+{% for l in gr.lop %}<rect x="{{ l.x }}" y="{{ gr.y }}" width="{{ l.b }}" height="{{ gr.h }}"><title>{{ l.tittel }}</title></rect>
+{% endfor %}        </g>
+        {% endfor %}
+        {% if br.linjer %}<path class="ss-linje" d="{{ br.linjer }}"/>{% endif %}
+        {% if not lok.lusegraf %}
+        <g class="akse" aria-hidden="true">
+          {% for a in br.aar %}<text class="ss-aar-bred" x="{{ a.x }}" y="{{ br.hoyde_med_aar - 2 }}" text-anchor="middle">{{ a.etikett }}</text>{% endfor %}
+        </g>
+        {% endif %}
+      </svg>
     </figure>
+    {% endif %}
+    {% if lok.lusegraf %}
+    {#- GRAFEN, hele serien, på stripas akse når stripa tegnes. #}
+    <figure class="graf">
+      {{ lusgraf_svg(lok.lusegraf, "lusegraf") }}
+    </figure>
+    {% endif %}
+    </div>
+    {% endif %}
+    {% if s %}
+    {#- FELTENE, hvert med kilde og dato, ett klikk unna. Kilden og uka
+        stripa gjelder til, står synlig på linja over stripa. #}
+    <details class="tallboks stripe-om">
+      <summary>Om feltene i stripa</summary>
+      {#- ÉN SPALTE, navnet til venstre: i faktalistas to spalter ble hver
+          forklaring fire linjer på 390. #}
+      <dl class="stripeliste stripeliste--felt">
+        {% for f in s.forklaring %}
+        <div{{ merke(f.herkomst, f.nivaa) }}>
+          <dt>{{ f.navn }}</dt>
+          <dd>{{ f.tekst }}</dd>
+          <dd>{{ herkomst(f.herkomst, merknad="vurdert" if f.nivaa == "vurdert" else "") }}</dd>
+        </div>
+        {% endfor %}
+        <div>
+          <dt>Skravert</dt>
+          <dd>Kilden oppgir ikke noe for uka. Hvorfor, står i periodene under.</dd>
+        </div>
+        <div>
+          <dt>Tomt felt</dt>
+          <dd>Lus talt og under grensa, eller ingen behandling.</dd>
+          {% if s.behandling_til %}<dd>Linja under behandling går så langt kilden fyller feltet.</dd>{% endif %}
+        </div>
+      </dl>
+    </details>
+    {#- STRIPA SOM TEKST, år for år, av de samme løpene som tegningene. For
+        skjermleser og søk, og for den som vil ha ukene i ord. #}
+    <details class="tallboks stripe-tekstboks">
+      <summary>Periodene som tekst, år for år</summary>
+      <dl class="stripeliste"{{ merke(s.herkomst, "regnet") }}>
+        {% for a in s.tekst %}
+        <div><dt>{{ a.aar }}</dt>{% for l in a.linjer %}<dd>{{ l }}</dd>{% endfor %}</div>
+        {% endfor %}
+      </dl>
+      <p class="tabellnote">Fra {{ s.fra|uke }} til {{ s.til|uke }}. {{ herkomst(s.herkomst) }}</p>
+    </details>
+    {% endif %}
+    {% if lok.lusegraf %}
+    {% set g = lok.lusegraf %}
 
     {#- TALLENE GRAFEN ER TEGNET AV, som etiketter. Hva tomrom, hårstrek og
         grenselinje betyr, står én gang på /om/#lesing-lus — ikke på hver
@@ -789,6 +890,12 @@
         {%- else %}ikke oppgitt{% endif %}</dd></div>
       {% if g.over %}
       <div><dt>Over grensa</dt><dd>{{ antall(g.over, "uke", "uker") }}</dd></div>
+      {% endif %}
+      {#- LUSETALL UTEN STRIPE: lokaliteten har tall, men BarentsWatch fører
+          den utenfor lusetellingen i hver uke den står der (16c). Samme
+          linje som på en side uten tall. #}
+      {% if lok.stripe and not lok.stripe.vises and lok.stripe.utenfor %}
+      <div><dt>Lusetellingen</dt><dd>gjelder ikke anlegget i {{ tall(lok.stripe.utenfor) }} av {{ antall(lok.stripe.uker, "uke", "uker") }}</dd></div>
       {% endif %}
     </dl>
 
@@ -847,6 +954,13 @@
       <div><dt>Akvakulturregisteret</dt><dd>ikke oppført med laks</dd></div>
       {% elif lok.lus_fravaer == "paa_land" %}
       <div><dt>Akvakulturregisteret</dt><dd>ligger på land</dd></div>
+      {% endif %}
+      {#- HVA BARENTSWATCH SELV SIER, fra tidsaksen: ukene lokaliteten er
+          utenfor lusetellingen (på land, slaktemerd eller uten laksefisk).
+          Der er «brakklagt» ingen påstand om fisken, og siden har ingen
+          stripe å tegne (16c). #}
+      {% if lok.stripe and lok.stripe.utenfor %}
+      <div><dt>Lusetellingen</dt><dd>gjelder ikke anlegget i {{ tall(lok.stripe.utenfor) }} av {{ antall(lok.stripe.uker, "uke", "uker") }}</dd></div>
       {% endif %}
     </dl>
     {#- NEDLASTINGENE FINNES OGSÅ UTEN TALL: «vi har sett etter og ikke

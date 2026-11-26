@@ -175,9 +175,10 @@
    */
   function verktoytips() {
     /* `.minikart svg` fra 09.10.2026: områdelenkene i høyrespaltas
-       minikart har `<title>` som kystkartets, og skal få samme tips. */
+       minikart har `<title>` som kystkartets, og skal få samme tips.
+       `svg.syklusstripe` fra 26.11.2026: periodene i den brede stripa. */
     var figurer = document.querySelectorAll(
-      "svg[data-kart], svg.lusegraf, .minikart svg");
+      "svg[data-kart], svg.lusegraf, svg.syklusstripe, .minikart svg");
 
     Array.prototype.forEach.call(figurer, function (svg) {
       var ramme = svg.closest("figure") || svg.parentElement;

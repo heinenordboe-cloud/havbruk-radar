@@ -147,3 +147,393 @@ def test_tabellen_over_52_uker_staar_bare_der_det_finnes_et_lusetall():
     dirdal = (NETTSTED / "lokalitet" / "10131" / "index.html").read_text("utf-8")
     assert LUSETABELL not in dirdal and "Tabell, siste" not in dirdal
     assert _tall_i_nedlastingen(NETTSTED / "lokalitet" / "10131") == 0
+
+
+# ====================================================== stripa, uten bygg
+#
+# Syntetiske uker i tidsaksens form, så prøvene kjører overalt. Hver uke er
+# en rad med `tidsakse.STRIPEKOLONNER`.
+
+import datetime as dt        # noqa: E402
+
+import nettsted              # noqa: E402
+import publiseringsvakt      # noqa: E402
+import visningsord           # noqa: E402
+from tests.test_nettsted import _side, _uke_raa   # noqa: E402
+
+START = "2012-01-02"                # mandag i uke 1, 2012
+
+
+def _uker(*strekk: tuple, start: str = START) -> list[dict]:
+    """Rader for sammenhengende uker: hvert strekk er (antall, grunn, og
+    resten av feltene som nøkkelord)."""
+    ut, d = [], dt.date.fromisoformat(start)
+    for antall, grunn, *rest in strekk:
+        ekstra = rest[0] if rest else {}
+        for _ in range(antall):
+            rad = {k: None for k in tidsakse.STRIPEKOLONNER}
+            rad.update(lokalitet="10001", mandag=d.isoformat(),
+                       stripe__grunn=grunn)
+            if grunn == "fisk":
+                rad.update(stripe__lus="under", lus__voksne_hunnlus="0.1",
+                           sjo__lusegrense="0.5")
+            rad.update({(k if "__" in k else f"stripe__{k}"): v
+                        for k, v in ekstra.items()})
+            ut.append(rad)
+            d += dt.timedelta(weeks=1)
+    return ut
+
+
+def _data(rader: list[dict], behandling=("2012-01-02", "2023-12-25"),
+          siste: str | None = None) -> nettsted.Stripedata:
+    skjema = {k: pl.Utf8 for k in tidsakse.STRIPEKOLONNER}
+    ramme = pl.DataFrame([{k: r.get(k) for k in skjema} for r in rader], schema=skjema)
+    return nettsted.Stripedata({"10001": ramme},
+                               siste_uke=siste or rader[-1]["mandag"],
+                               behandling=behandling)
+
+
+def _stripe(rader: list[dict], **kw) -> dict:
+    return nettsted.syklusstripe(rader, _data(rader, **kw))
+
+
+def _med_tall(n: int, verdi: str = "0.3", grense: str = "0.5", **ekstra) -> tuple:
+    """Et strekk fiskeuker med lusetall og grense, slik tidsaksen bærer dem."""
+    return (n, "fisk", {"lus__voksne_hunnlus": verdi, "sjo__lusegrense": grense,
+                        **ekstra})
+
+
+def _eksempel() -> tuple[list[dict], dict]:
+    """115 uker fra uke 1, 2012: 30 i drift, 3 over grensa med behandling,
+    12 brakklagt og 70 i drift. Behandling fylles til uke 1, 2013."""
+    rader = _uker(_med_tall(30, behandling="nei"),
+                  _med_tall(3, "0.9", lus="over", behandling="ja"),
+                  (12, "brakk", {"behandling": "nei"}), _med_tall(70))
+    return rader, nettsted.syklusstripe(
+        rader, _data(rader, behandling=("2012-01-02", "2012-12-31")))
+
+
+def _stripeside(**kw) -> str:
+    """Lokalitetssiden med eksempelets stripe og den lange grafen på
+    stripas akse."""
+    rader, stripe = _eksempel()
+    serie = [dict(_uke_raa(), dato=r["mandag"], voksne_hunnlus=r["lus__voksne_hunnlus"],
+                  lusegrense=r["sjo__lusegrense"]) for r in rader
+             if r["lus__voksne_hunnlus"]]
+    return _side(lus_serie=serie, lus=nettsted.til_visning(serie[-52:]),
+                 lus_siste_uke=rader[-1]["mandag"],
+                 lusegraf=nettsted.lusegraf(serie, (stripe["fra"], stripe["uker"])),
+                 stripe=stripe, **kw)
+
+
+def test_stripa_tegner_det_tidsaksen_sier_og_ikke_mer():
+    """Hver verdi i tidsaksen har ett tegn og ett ord, og kildens «nei» er
+    et tomt felt: talt og under grensa, ingen behandling."""
+    rader = _uker((3, "fisk", {"behandling": "nei"}),
+                  (2, "fisk", {"lus": "over", "behandling": "ja"}),
+                  (1, "fisk", {"lus": "ikke_talt", "behandling": "nei"}),
+                  (4, "brakk", {"behandling": "nei"}),
+                  (2, "fisk", {"behandling": "nei"}))
+    s = _stripe(rader)
+    assert s["vises"] and s["felt"] == ["lus", "grunn", "behandling"]
+    assert (s["fra"], s["til"], s["uker"]) == (START, "2012-03-19", 12)
+    assert [(l["fra"], l["til"], l["tegn"], l["ord"]) for l in s["lop"]["grunn"]] == [
+        ("2012-01-02", "2012-02-06", "drift", "i drift"),
+        ("2012-02-13", "2012-03-05", "brakk", "brakklagt"),
+        ("2012-03-12", "2012-03-19", "drift", "i drift")]
+    assert [(l["fra"], l["til"], l["tegn"], l["ord"]) for l in s["lop"]["lus"]] == [
+        ("2012-01-23", "2012-01-30", "over", "lus over grensa"),
+        ("2012-02-06", "2012-02-06", "skravur", "lus ikke talt")]
+    assert [(l["fra"], l["til"], l["tegn"]) for l in s["lop"]["behandling"]] == [
+        ("2012-01-23", "2012-01-30", "behandling")]
+    assert (s["fisk"], s["brakk"], s["utenfor"], s["ukjent"]) == (8, 4, 0, 0)
+
+
+def test_fisk_i_stripa_er_tidsaksens_grunn_og_aldri_har_laksefisk():
+    """16c 1a (M25): «i drift» er `stripe__grunn == fisk`, altså ikke
+    brakklagt innenfor lusetellingen. Et anlegg BarentsWatch fører som
+    lakselokalitet, men utenfor tellingen, er skravert, ikke i drift, og
+    stripelaget bærer ikke `har_laksefisk` i det hele tatt."""
+    assert not [k for k in tidsakse.STRIPEKOLONNER if "laksefisk" in k]
+    rader = _uker((2, "utenfor", {"lus__har_laksefisk": "True"}), (3, "fisk"))
+    s = _stripe(rader)
+    assert [(l["tegn"], l["ord"]) for l in s["lop"]["grunn"]] == [
+        ("skravur", "utenfor lusetellingen"), ("drift", "i drift")]
+
+
+def test_hull_og_utenfor_er_skravur_og_aldri_brakk():
+    """16c 1d: en uke lokaliteten mangler i hos kilden, en uke utenfor
+    tellingen og kantukene er hull. Ordet sier hvilket slag."""
+    rader = _uker((2, "ukjent", {"grunn_ukjent": "klarert_ikke_i_kilden"}),
+                  (3, "fisk"),
+                  (2, "ukjent", {"grunn_ukjent": "hull"}),
+                  (2, "utenfor"),
+                  (1, "ukjent", {"grunn_ukjent": "i_registeret_borte_fra_kilden"}))
+    s = _stripe(rader)
+    assert [(l["tegn"], l["ord"]) for l in s["lop"]["grunn"]] == [
+        ("skravur", "klarert, ikke hos BarentsWatch"), ("drift", "i drift"),
+        ("skravur", "mangler hos kilden"), ("skravur", "utenfor lusetellingen"),
+        ("skravur", "i registeret, ikke hos BarentsWatch")]
+    assert "brakk" not in s["tegn"]
+    assert (s["utenfor"], s["ukjent"]) == (2, 5)
+    # Tegnet som én sti på smal skjerm, uansett slag.
+    assert [x["tegn"] for x in s["smal"]["stier"]].count("skravur") == 1
+
+
+def test_en_verdi_stripa_ikke_kjenner_stopper_siden():
+    """Kartet over tegn er eksakt. En ny verdi i tidsaksen tegnes ikke som
+    et tomt felt: den stopper, så noen bestemmer hva den betyr."""
+    rader = _uker((2, "fisk", {"lus": "noe_nytt"}))
+    with pytest.raises(ValueError, match="noe_nytt"):
+        _stripe(rader)
+    with pytest.raises(ValueError, match="én per uke"):
+        _stripe(_uker((2, "fisk")) + _uker((1, "fisk"), start="2012-02-06"))
+
+
+def test_bare_skravur_er_ingen_stripe():
+    """En lokalitet utenfor lusetellingen i hver uke (Hendneset, Dirdal)
+    har tall om spennet og ingen figur."""
+    s = _stripe(_uker((10, "utenfor")))
+    assert s == {"vises": False, "fra": START, "til": "2012-03-05", "uker": 10,
+                 "fisk": 0, "brakk": 0, "utenfor": 10, "ukjent": 0}
+    assert nettsted.syklusstripe(None, _data(_uker((1, "fisk")))) is None
+    assert nettsted.syklusstripe(_uker((1, "fisk")), None) is None
+
+
+def test_behandling_tegnes_ikke_etter_at_kilden_sluttet_aa_fylle_feltet():
+    """16c 1b: etter `dodt_fra` er cellen tom i tidsaksen, ikke «nei», og
+    stripa har ingen behandling der. Linja under feltet går så langt
+    kilden fyller det, og forklaringen sier uka."""
+    rader = _uker((4, "fisk", {"behandling": "ja"}), (4, "fisk"),
+                  start="2023-12-04")
+    s = _stripe(rader)
+    assert [(l["fra"], l["til"]) for l in s["lop"]["behandling"]] == [
+        ("2023-12-04", "2023-12-25")]
+    assert s["behandling_til"] == "2023-12-25"
+    # Bred: linja slutter der uke 52/2023 slutter, fire av åtte uker inn.
+    x = nettsted._ukeakse(8)
+    assert s["bred"]["linjer"].startswith(f"M{nettsted._g(x(0))} ")
+    assert s["bred"]["linjer"].endswith(f"H{nettsted._g(x(4))}")
+    # Smal: bare 2023-raden har linje, og den er fire uker lang.
+    assert s["smal"]["linjer"].count("M") == 1 and s["smal"]["linjer"].endswith("h24")
+    beh = next(f for f in s["forklaring"] if f["felt"] == "behandling")
+    assert "til uke 52, 2023" in beh["tekst"]
+    assert beh["herkomst"] == {"kilde": "lusetall", "kort": "BarentsWatch",
+                               "gjelder": "2023-12-25", "vist": "uke 52, 2023"}
+
+
+def test_forklaringen_har_kilde_og_dato_for_hvert_felt():
+    """16c 1e. Kilden er den som oppgir feltet, og datoen den siste uka
+    feltet har en verdi. Drift er kildens vurdering («trolig uten fisk»)."""
+    s = _stripe(_uker((6, "fisk")))
+    f = {x["felt"]: x for x in s["forklaring"]}
+    assert list(f) == ["lus", "grunn", "behandling"]
+    assert f["grunn"]["nivaa"] == "vurdert" and "trolig uten fisk" in f["grunn"]["tekst"]
+    assert f["grunn"]["herkomst"]["gjelder"] == f["lus"]["herkomst"]["gjelder"] == "2012-02-06"
+    assert f["lus"]["herkomst"]["kilde"] == "sjotemperatur"
+    assert all(len(x["tekst"]) <= publiseringsvakt.AVSNITTSGRENSE for x in s["forklaring"])
+    assert s["herkomst"]["vist"] == "uke 6, 2012" and s["herkomst"]["kort"] == "BarentsWatch"
+
+
+def test_sykdom_er_tegnet_ferdig_men_vises_ikke():
+    """Sykdomsfeltet står i tidsaksen, og 16c ber om det. Det vises ikke
+    før forbudet mot ILA og PD på nettstedet er løftet
+    (`nettsted.IKKE_PUBLISERTE_FELT`, `publiseringsvakt.sykdomsflagg()`).
+
+    Prøven holder begge halvdeler: standardstripa har ikke feltet og
+    siden har ikke ordene, og med feltet slått på har den dem, og vakten
+    feller siden. Bryteren er `STRIPE_VIST`, ikke en vei rundt vakten.
+    """
+    assert "sykdom" in nettsted.STRIPEFELT and "sykdom" not in nettsted.STRIPE_VIST
+    rader = _uker((3, "fisk", {"sykdom": "ingen", "sykdom__ila": "ingen aktiv sak",
+                               "sykdom__pd": "ingen aktiv sak"}),
+                  (2, "fisk", {"sykdom": "aktiv", "sykdom__ila": "ingen aktiv sak",
+                               "sykdom__pd": "påvist"}),
+                  (1, "brakk", {"sykdom": "aktiv", "sykdom__ila": "mistanke",
+                                "sykdom__pd": "påvist"}),
+                  start="2026-01-05")
+    data = nettsted.Stripedata({}, siste_uke=rader[-1]["mandag"], behandling=None,
+                               sykdom_fra="2024-11-25", sykdom_hentet="2026-11-04")
+    uten = nettsted.syklusstripe(rader, data)
+    assert "sykdom" not in uten["lop"] and "sykdom" not in uten["tegn"]
+    side = _side(stripe=uten)
+    assert not publiseringsvakt.sykdomsflagg(side, "lokalitet/31397/index.html")
+
+    med = nettsted.syklusstripe(rader, data, vist=nettsted.STRIPEFELT)
+    assert [(l["fra"], l["til"], l["ord"]) for l in med["lop"]["sykdom"]] == [
+        ("2026-01-26", "2026-02-02", "PD påvist"),
+        ("2026-02-09", "2026-02-09", "ILA mistanke og PD påvist")]
+    syk = next(f for f in med["forklaring"] if f["felt"] == "sykdom")
+    assert syk["herkomst"]["kort"] == "Mattilsynet"
+    assert syk["herkomst"]["gjelder"] == "2026-11-04"
+    funn = publiseringsvakt.sykdomsflagg(_side(stripe=med), "lokalitet/31397/index.html")
+    assert [f.slag for f in funn] == ["sykdomsflagg"]
+
+
+# ------------------------------------------------------------- tegningene
+
+
+def test_den_smale_stripa_har_en_rad_per_aar_og_seks_enheter_per_uke():
+    """16c tillegg 3: tegnet for 390 px. 40 enheter til årstallet og 53
+    uker à 6 er 358, bredden på spalta på en telefon på 390."""
+    assert nettsted.SMAL_ETIKETT + 53 * nettsted.SMAL_CELLE == nettsted.SMAL_BREDDE == 358
+    # Uke 52/2012, så uke 1 og 2 i 2013: løpet brytes ved årsskiftet.
+    rader = _uker((3, "fisk"), start="2012-12-24")
+    sm = _stripe(rader)["smal"]
+    assert [a["etikett"] for a in sm["aar"]] == ["2012", "2013"]
+    drift = next(x["d"] for x in sm["stier"] if x["tegn"] == "drift")
+    plass, radhoyde = nettsted._feltplasser(nettsted.STRIPE_VIST, nettsted.SMAL_FELT,
+                                           nettsted.SMAL_LUFT)
+    stigning = radhoyde + nettsted.SMAL_RADLUFT
+    y = plass["grunn"]
+    assert drift == (nettsted._rekt(40 + 51 * 6, y, 6, 7)
+                     + nettsted._rekt(40, y + stigning, 12, 7))
+    assert sm["bredde"] == 358 and sm["hoyde"] == nettsted._rund(2 * stigning - 5)
+    # ISO-uke 53 (2015) står i siste celle og går ikke utenfor tegneflata.
+    u53 = _stripe(_uker((1, "fisk"), start="2015-12-28"))["smal"]
+    assert next(x["d"] for x in u53["stier"]).startswith(f"M{40 + 52 * 6} ")
+
+
+def test_hvert_tegn_har_sin_egen_form_uten_farge():
+    """16c 1e: feltene kan leses uten farge. I en uke med alt: lus over
+    grensa er en strek OVER båndet, behandling er prikker UNDER det (én
+    per uke, halv bredde), brakklagt er en ring og ikke en flate, og
+    skravuren har sin egen sti."""
+    rader = _uker((2, "fisk", {"lus": "over", "behandling": "ja"}),
+                  (2, "brakk", {"behandling": "nei"}),
+                  (2, "fisk", {"lus": "ikke_talt"}))
+    sm = _stripe(rader)["smal"]
+    d = {x["tegn"]: x["d"] for x in sm["stier"]}
+    plass, _ = nettsted._feltplasser(nettsted.STRIPE_VIST, nettsted.SMAL_FELT,
+                                     nettsted.SMAL_LUFT)
+    assert set(d) == {"over", "drift", "brakk", "behandling", "skravur"}
+    assert d["over"] == nettsted._rekt(40, plass["lus"], 12, 3)
+    assert plass["lus"] + 3 <= plass["grunn"] < plass["grunn"] + 7 <= plass["behandling"]
+    # To prikker à tre enheter, med luft mellom: ikke én strek på tolv.
+    assert d["behandling"] == (nettsted._rekt(41.5, plass["behandling"], 3, 3)
+                               + nettsted._rekt(47.5, plass["behandling"], 3, 3))
+    # Ringen ligger en halv enhet innenfor ukene den gjelder.
+    assert d["brakk"] == nettsted._rekt(52.5, plass["grunn"] + 0.5, 11, 6)
+    css = (nettsted.MALER / "stil.css").read_text(encoding="utf-8")
+    assert re.search(r"\.ss-brakk\s*\{\s*fill:\s*none;\s*stroke:\s*var\(--ink-dempet\)", css)
+    side = _side(stripe=_stripe(rader))
+    assert re.search(r'<path class="ss-skravur" fill="url\(#ss-skr-s\)"', side)
+    assert '<pattern id="ss-skr-s"' in side and '<pattern id="ss-skr-b"' in side
+
+
+def test_stripa_og_grafen_staar_paa_samme_akse():
+    """16c tillegg 3: på bred skjerm står stripa på lusegrafens x-akse, så
+    en periode står rett over søylene for de samme ukene. Aksen er
+    stripas spenn, også når lusetallene begynner senere."""
+    rader = _uker((4, "ukjent", {"grunn_ukjent": "klarert_ikke_i_kilden"}),
+                  (6, "fisk"), (5, "brakk"), (10, "fisk"))
+    s = _stripe(rader)
+    serie = [dict(_uke_raa(), dato=r["mandag"], voksne_hunnlus="0.3", lusegrense="0.5")
+             for r in rader if r["stripe__grunn"] == "fisk"]
+    g = nettsted.lusegraf(serie, (s["fra"], s["uker"]))
+    assert (g["bredde"], g["ukeplasser"], g["mangler"]) == (s["bred"]["bredde"], 25, 5)
+    x = nettsted._ukeakse(25)
+    assert [b["x"] for b in g["soyler"]] == [x(i) for i in (4, 5, 6, 7, 8, 9)
+                                              + tuple(range(15, 25))]
+    grunn = {gr["tegn"]: gr for gr in s["bred"]["grupper"] if gr["felt"] == "grunn"}
+    assert [l["x"] for l in grunn["drift"]["lop"]] == [x(4), x(15)]
+    assert grunn["drift"]["lop"][0]["b"] == round(x(10) - x(4), 1)
+    assert grunn["drift"]["lop"][0]["tittel"] == "uke 5–10, 2012: i drift"
+    # Ringen står en halv enhet inn, på de samme ukene.
+    assert grunn["brakk"]["lop"][0]["x"] == round(x(10) + 0.5, 1)
+    assert grunn["skravur"]["lop"][0]["tittel"] == (
+        "uke 1–4, 2012: klarert, ikke hos BarentsWatch")
+
+
+def test_tekstversjonen_er_de_samme_lopene_aar_for_aar():
+    """16c 1f: periodene som tekst, per år, av de samme løpene som
+    tegningene. Grunnen kronologisk, de andre feltene med ordet først."""
+    rader = _uker((3, "fisk"), (2, "fisk", {"lus": "over", "behandling": "ja"}),
+                  (4, "brakk"), (2, "fisk", {"lus": "ikke_talt"}),
+                  start="2012-12-03")
+    tekst = _stripe(rader)["tekst"]
+    assert tekst == [
+        {"aar": "2012", "linjer": ["uke 49–52 i drift", "lus over grensa uke 52",
+                                   "behandling uke 52"]},
+        {"aar": "2013", "linjer": ["uke 1 i drift, uke 2–5 brakklagt, uke 6–7 i drift",
+                                   "lus over grensa uke 1", "lus ikke talt uke 6–7",
+                                   "behandling uke 1"]}]
+
+
+def test_ingen_linje_i_tekstversjonen_er_over_avsnittsgrensa():
+    """Verste fall: behandling annenhver uke i et helt år, 26 enkeltuker.
+    Linja brekkes og sier at den fortsetter."""
+    strekk = []
+    for _ in range(26):
+        strekk += [(1, "fisk", {"behandling": "ja"}), (1, "fisk", {"behandling": "nei"})]
+    tekst = _stripe(_uker(*strekk))["tekst"]
+    linjer = tekst[0]["linjer"]
+    assert max(len(l) for l in linjer) <= publiseringsvakt.AVSNITTSGRENSE
+    beh = [l for l in linjer if l.startswith("behandling")]
+    assert len(beh) == 2 and beh[1].startswith("behandling, fortsatt: uke ")
+    uker = re.findall(r"\b\d+\b", " ".join(beh))
+    assert uker == [str(u) for u in range(1, 53, 2)]
+
+
+# --------------------------------------------------------------- på siden
+
+
+def test_siden_har_stripa_i_to_tegninger_over_grafen():
+    """Smal og bred tegning av stripa står begge i markupen, foran grafen,
+    og beholderen `.syklus` velger etter sin egen bredde (stilarket)."""
+    side = _stripeside()
+    assert "<h2 id=\"lus-tittel\">Drift og lakselus, uke for uke</h2>" in side
+    syklus = re.search(r'<div class="syklus">(.*?)</div>\s*<details class="tallboks stripe-om">',
+                       side, re.S).group(1)
+    assert len(re.findall(r'<svg class="syklusstripe kun-smal"', syklus)) == 1
+    assert len(re.findall(r'<svg class="syklusstripe kun-bred"', syklus)) == 1
+    assert len(re.findall(r'<svg class="lusegraf"', syklus)) == 1
+    # Rekkefølgen er den en telefon får: stripa, så grafen.
+    assert (syklus.index("syklusstripe kun-smal") < syklus.index("syklusstripe kun-bred")
+            < syklus.index('class="lusegraf"'))
+    css = (nettsted.MALER / "stil.css").read_text(encoding="utf-8")
+    assert ".syklus { container-type: inline-size; }" in css
+    assert re.search(r"@container \(min-width: 45rem\) \{\s*\.syklus \.kun-bred \{ display: block; \}"
+                     r"\s*\.syklus \.kun-smal \{ display: none; \}", css)
+    # Stripa står etter tilstanden og i hovedspalta, ikke i den klebrige
+    # (16c, tillegg 4).
+    assert side.index('class="lok-tilstand"') < side.index('class="lok-tidslinje"') \
+        < side.index('class="syklus"')
+    tilstand = side[side.index('class="lok-tilstand"'):side.index('class="lok-tidslinje"')]
+    assert "syklus" not in tilstand
+
+
+def test_uten_stripe_staar_den_lange_grafen_paa_alle_bredder():
+    """En side tidsaksen ikke har (eller en `lok` laget for hånd) er som
+    før: én graf, på alle bredder, under den gamle overskriften."""
+    serie = [dict(_uke_raa(), voksne_hunnlus="0.3")]
+    side = _side(lus_serie=serie, lusegraf=nettsted.lusegraf(serie))
+    assert '<h2 id="lus-tittel">Lakselus, voksne hunnlus per fisk</h2>' in side
+    assert '<figure class="graf">' in side and "kun-bred" not in side
+    assert "syklusstripe" not in side and "Uker i drift" not in side
+
+
+def test_stripas_tekst_paa_siden_har_uker_og_ingen_iso_datoer():
+    """16c tillegg 7: «uke N, åååå» ved stripa, ISO bare i attributter."""
+    side = _stripeside()
+    lusedel = re.search(r'<section[^>]*id="lakselus".*?</section>', side, re.S).group(0)
+    synlig = " ".join(re.sub(r"<[^>]+>", " ", lusedel).split())
+    assert not re.findall(r"(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])", synlig)
+    assert "uke 31–33, 2012: lus over grensa" in synlig        # tips i den brede stripa
+    assert "Fra uke 1, 2012 til uke 11, 2014." in synlig
+    assert 'data-fra="2012-01-02" data-uker="115"' in lusedel
+
+
+def test_siden_med_stripe_har_ingen_funn_i_porten():
+    """Avsnittsgrensa, påstandene og attribusjonen: stripa viser
+    sjøtemperaturkildens grense, og da er den en av sidens kilder."""
+    _rader, stripe = _eksempel()
+    assert "sjotemperatur" in nettsted.lokalitetskilder(
+        {"stripe": stripe, "paastander": {}, "bevis": []})
+    assert "sjotemperatur" not in nettsted.lokalitetskilder(
+        {"stripe": {"vises": False}, "paastander": {}, "bevis": []})
+    side = _stripeside()
+    funn = publiseringsvakt.sidefunn("lokalitet/31397/index.html", side)
+    assert not funn, [str(f) for f in funn]
+    assert not publiseringsvakt.raa_tidsstempler(side, "x")
+    assert not publiseringsvakt.sykdomsflagg(side, "x")

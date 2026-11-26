@@ -165,7 +165,12 @@ def lokalitetskilder(lok: dict) -> tuple[str, ...]:
     # 04.11.2026: 710 sider der bare beviset viste kilden.
     ekstra += [b.get("kilde") for b in lok.get("bevis") or ()
                if b.get("kilde") in LOKALITET_KAN_VISE]
-    if (lok.get("lusegraf") or {}).get("grense"):
+    # GRENSA ER SJØTEMPERATURKILDENS, i grafen og i stripas lus-felt:
+    # «over» er lusetallet holdt mot «Lusegrense uke». Stripa hviler på
+    # den hver uke: et tomt lus-felt i en fiskeuke sier «talt, under
+    # grensa».
+    if (lok.get("lusegraf") or {}).get("grense") \
+            or (lok.get("stripe") or {}).get("vises"):
         ekstra.append("sjotemperatur")
     brreg = {h.get("kilde") for h in lok.get("oppgitt_brreg") or ()}
     ekstra += [k for k in ("enhetsregisteret", "enhetsregisteret_oppslag")
@@ -1169,6 +1174,13 @@ class Felles:
     bevis_selskap: list[dict] = field(default_factory=list)
     # {orgnr: hva Enhetsregisteret sier om nummeret} — se `_enhetsstatus()`.
     enhetsstatus: dict[str, dict] = field(default_factory=dict)
+    # SYKLUSSTRIPA, lest av tidsaksen én gang: `les_stripe()`. None når
+    # ingen har lest den (en `Felles` laget for hånd i en prøve), og da
+    # har sidene ingen stripe.
+    stripe: Stripedata | None = None
+    # Sekunder per ledd i `les_felles()` som måles for seg. `skriv_alle()`
+    # fører dem som egne faser: en fase som ikke måles, ser ingen vokse.
+    lesetider: dict[str, float] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=1)
@@ -1362,6 +1374,13 @@ def les_felles() -> Felles:
     akva_dato, akva = _siste("akvakultur")
     eierskap_dato, eierskap = _siste("eierskap")
 
+    # STRIPA FØRST, før lusetallindeksen under: de to er de minnetunge
+    # leddene (MÅLT 26.11.2026: 1,9 GB og 1,1 GB), og stripas rammer er
+    # små når den er ferdig lest. Bare lokalitetene som får side.
+    t0 = time.perf_counter()
+    stripe = les_stripe(akva)
+    lesetider = {"tidsakse": time.perf_counter() - t0}
+
     till_per_lok: dict[str, set[str]] = defaultdict(set)
     for nr, d in eierskap.items():
         for lok in (d.get("lokaliteter") or "").split(";"):
@@ -1482,6 +1501,8 @@ def les_felles() -> Felles:
         sist_endret=sist_endret_av(beveg),
         former=publiseringsvakt.formkart(enhet, eierskap, alle_ovf),
         enhetsstatus=_enhetsstatus(enhet_dato, enhet),
+        stripe=stripe,
+        lesetider=lesetider,
     )
 
 
@@ -1837,17 +1858,7 @@ def manglende_kort(mangler: list[str]) -> str:
     """
     if not mangler:
         return ""
-
-    def vist(s: list[str]) -> str:
-        if len(s) == 1:
-            return visningsord.uke(s[0])
-        (aa, ua, _), (ab, ub, _) = (dt.date.fromisoformat(s[0]).isocalendar(),
-                                    dt.date.fromisoformat(s[-1]).isocalendar())
-        if aa == ab:
-            return f"uke {ua}–{ub}, {aa}"
-        return f"{visningsord.uke(s[0])}–{visningsord.uke(s[-1])}"
-
-    return " · ".join(vist(s) for s in _ukestrekk(mangler))
+    return " · ".join(visningsord.uker(s[0], s[-1]) for s in _ukestrekk(mangler))
 
 
 def til_visning(rader: list[dict]) -> list[dict]:
@@ -4566,12 +4577,12 @@ GRAF_BREDDE = 900
 GRAF_HOYDE = 220
 GRAF_MARG = {"v": 48, "h": 12, "o": 14, "u": 28}   # venstre/høyre/over/under
 
-# Brakkleggingsstripa er LAV og ligger i bunnen, ikke som et bånd over
-# hele høyden. Overleveringen tegner den slik, og det er riktigere enn
-# båndet som sto her til 22.09.2026: et bånd over hele plottet leses som
-# en verdi på y-aksen, og brakklegging er ikke en luseverdi. Stripa
-# ligger UNDER nullinja og kan ikke forveksles med en søyle.
-GRAF_BRAKK_HOYDE = 5
+# LUFTA MELLOM NULLINJA OG ÅRSTALLENE. Til 26.11.2026 lå brakkleggingen
+# her, som en lav grå stripe under aksen. Den gikk ut med syklusstripa
+# (16c, tillegg 2), som viser brakkleggingen med de samme ukene rett over
+# søylene: en strek til under dem ville vært den samme opplysningen to
+# ganger i én figur. Høyden står, så søylene er like høye som før.
+GRAF_LUFT_UNDER = 5
 
 # Trinnene en y-akse får lov å bruke. Et «pent» tall er ikke en estetisk
 # sak: 0,4 og 0,8 leses som fjerdedeler, 0,37 leses ikke som noe.
@@ -4595,8 +4606,15 @@ def _grafskala(maks: float) -> tuple[float, float]:
     return maks, maks / 4
 
 
-def lusegraf(serie: list[dict]) -> dict | None:
+def lusegraf(serie: list[dict], akse: tuple[str, int] | None = None, *,
+             bredde: int = GRAF_BREDDE, hoyde: int = GRAF_HOYDE,
+             marg: dict | None = None, aarsbredde: int = 34) -> dict | None:
     """Geometrien til lusegrafen, eller None når det ikke er noe å tegne.
+
+    `akse` er (første mandag, antall uker) når grafen skal stå på en akse
+    den ikke eier selv: syklusstripas, så periodene i stripa står rett
+    over søylene (16c, tillegg 3). Uten den går aksen fra seriens første
+    til siste uke, som før. `bredde`, `hoyde` og `marg` er tegneflata.
 
     None og ikke en tom graf: en akse uten en eneste verdi er en ramme
     som later som om den har et innhold. Malen viser da ingenting, og
@@ -4685,17 +4703,19 @@ def lusegraf(serie: list[dict]) -> dict | None:
     # En serie som ikke er én rad per uke i stigende rekkefølge, kaster.
     # `_lusserie()` lover det, og en graf som gjettet ville tegnet to
     # søyler oppå hverandre uten å si fra.
-    forste = dt.date.fromisoformat(serie[0]["dato"])
+    forste = dt.date.fromisoformat(akse[0] if akse else serie[0]["dato"])
     plass = [(dt.date.fromisoformat(u["dato"]) - forste).days // 7
              for u in serie]
     if any(b <= a for a, b in zip(plass, plass[1:])):
         raise ValueError("lusegraf: serien er ikke én rad per uke i "
                          "stigende rekkefølge")
-    ukeplasser = plass[-1] + 1
-    v, h, o, u_ = (GRAF_MARG["v"], GRAF_MARG["h"],
-                   GRAF_MARG["o"], GRAF_MARG["u"])
-    plott_b = GRAF_BREDDE - v - h
-    plott_h = GRAF_HOYDE - o - u_ - GRAF_BRAKK_HOYDE
+    ukeplasser = akse[1] if akse else plass[-1] + 1
+    if plass[0] < 0 or plass[-1] >= ukeplasser:
+        raise ValueError("lusegraf: serien går utenfor aksen den skal stå på")
+    marg = marg or GRAF_MARG
+    v, h, o, u_ = marg["v"], marg["h"], marg["o"], marg["u"]
+    plott_b = bredde - v - h
+    plott_h = hoyde - o - u_ - GRAF_LUFT_UNDER
     bunn = o + plott_h
 
     # SØYLEBREDDEN ER PLASSEN PER UKE, uten mellomrom. 764 uker på 840
@@ -4704,7 +4724,7 @@ def lusegraf(serie: list[dict]) -> dict | None:
     # femten år skal leses som en tidsakse, ikke som femten år med
     # tellbare pinner.
     steg = plott_b / ukeplasser
-    bredde = round(max(steg, 0.8), 2)
+    soylebredde = round(max(steg, 0.8), 2)
 
     def x(i: int) -> float:
         return round(v + steg * i, 1)
@@ -4733,22 +4753,6 @@ def lusegraf(serie: list[dict]) -> dict | None:
                "over": _over_grensen(serie[i].get("voksne_hunnlus") or "",
                                      serie[i].get("lusegrense") or "") is True}
               for i, verdi in enumerate(verdier) if verdi is not None]
-
-    # Brakkleggingsstrekkene, slått sammen til sammenhengende bånd. Et
-    # bånd BRYTES av et hull: en uke lokaliteten ikke står i hos kilden,
-    # vet vi ikke om den var brakklagt.
-    baand, start, forrige = [], None, None
-    for i, rad in enumerate(serie + [{}]):
-        her = plass[i] if i < n else None
-        er_brakk = str(rad.get("brakklagt")) == "True"
-        if start is not None and (not er_brakk or her != forrige + 1):
-            baand.append({"x": x(start),
-                          "bredde": round(max(x(forrige + 1) - x(start),
-                                              1.0), 1)})
-            start = None
-        if er_brakk and start is None:
-            start = her
-        forrige = her
 
     # Grenselinja som én SVG-sti. Et løp er sammenhengende uker med en
     # grense; innenfor løpet er det vannrett for hver uke og loddrett der
@@ -4816,7 +4820,7 @@ def lusegraf(serie: list[dict]) -> dict | None:
     aar = [{"x": x(k), "etikett": str(isoaar(k))}
            for k in range(1, ukeplasser) if isoaar(k) != isoaar(k - 1)]
     if aar:
-        hver = max(1, math.ceil(len(aar) * 34 / plott_b))
+        hver = max(1, math.ceil(len(aar) * aarsbredde / plott_b))
         aar = aar[::hver]
 
     uten_tall = sum(1 for v_ in verdier if v_ is None)
@@ -4824,17 +4828,14 @@ def lusegraf(serie: list[dict]) -> dict | None:
     brakk_uten_tall = sum(1 for rad, v_ in zip(serie, verdier)
                           if v_ is None and str(rad.get("brakklagt")) == "True")
     return {
-        "bredde": GRAF_BREDDE, "hoyde": GRAF_HOYDE,
+        "bredde": bredde, "hoyde": hoyde,
         "plott_x": v, "plott_y": o,
         "plott_bredde": plott_b, "plott_hoyde": plott_h,
         "bunn": round(bunn, 1),
-        "brakk_y": round(bunn + 2, 1),
-        "brakk_hoyde": GRAF_BRAKK_HOYDE - 2,
         "soyler": soyler,
         # Søylene på eller over grensa — de som står i rust.
         "over": sum(1 for s in soyler if s["over"]),
-        "soylebredde": bredde,
-        "baand": baand,
+        "soylebredde": soylebredde,
         "grense": grense,
         "linjer": linjer,
         "aar": aar,
@@ -4844,11 +4845,14 @@ def lusegraf(serie: list[dict]) -> dict | None:
         # hvordan et tall ser ut på norsk.
         "maks": visningsord.tall(maks),
         "uker": n,
-        # UKENE PÅ AKSEN, og de av dem lokaliteten ikke står i hos
-        # kilden. `uker` er radene, som før: «N av M uker har tall»
-        # handler om ukene kilden har uttalt seg om.
+        # UKENE PÅ AKSEN, og ukene MELLOM seriens første og siste rad
+        # som lokaliteten ikke står i hos kilden. `uker` er radene, som
+        # før: «N av M uker har tall» handler om ukene kilden har uttalt
+        # seg om. Hullene telles i seriens eget spenn, ikke aksens: står
+        # grafen på stripas akse, er ukene før første rad ikke hull i
+        # serien (`manglende_uker()` regner dem heller ikke).
         "ukeplasser": ukeplasser,
-        "mangler": ukeplasser - n,
+        "mangler": plass[-1] - plass[0] + 1 - n,
         "uker_med_tall": n - uten_tall,
         "uten_tall": uten_tall,
         "brakklagt": brakk,
@@ -4963,6 +4967,512 @@ def produksjonsperioder(serie: list[dict], siste_dato: str) -> dict:
         else:
             forrige = tall_for(perioder[-1])
     return {"innevaerende": innevaerende, "forrige": forrige}
+
+
+# ------------------------------------------------------- SYKLUSSTRIPA
+#
+# Én celle per uke, ett felt per slag opplysning: lus over grensa,
+# drift eller brakk, behandling. Den viser hva kilden sa, uke for uke, og
+# tolker ingenting.
+#
+# ## Den LESES, den regnes ikke
+#
+# Tilstandene er regnet ÉN gang, i `tidsakse._stripe()`, etter R8
+# (havbruk-analyse revisjon/2026-11-09-syklusstripe/, forhåndsregistreringen
+# med tillegg 1 og 2). Her står ingen regel for hva som er fisk, brakk
+# eller over grensa: bare hvordan en verdi tegnes og hva den heter.
+# `test_stripa_paa_siden_er_tidsaksens_celler` holder hver celle på et
+# bygget nettsted mot tidsaksen.
+#
+# «Fisk» i tidsaksen er IKKE `har_laksefisk`. Det er «ikke brakklagt»
+# innenfor BarentsWatchs lusetelling (M25), og på siden heter det «i
+# drift»: BarentsWatch melder ikke «trolig uten fisk». Vi går ikke god
+# for fisken (paastand.py).
+#
+# ## Lus fra 2012, og «ikke talt» som eget tegn (16c, punkt 1c)
+#
+# R8 lot to ting stå åpne: om lus-feltet skal begynne i 2012 eller 2016,
+# og hvordan kantukene vises. MÅLT 26.11.2026 i tidsaksen (datarepoet
+# 459edb8f), for de 1 031 lokalitetene med side og minst én uke fisk
+# eller brakk:
+#
+#     uker over grensa        16 368, av dem 6 585 (40,2 %) før 2016,
+#                             på 647 sider
+#     fiskeuker uten telling  20 465 av 409 855 (4,99 %): 11 744 av
+#                             96 543 før 2016, 8 721 av 313 312 etter
+#     over 5,0 % utalt (M3)   389 av 988 sider fra 2012, 210 av 986 fra
+#                             2016
+#
+# Å begynne i 2016 ville tatt bort fire av ti uker over grensa og latt
+# 210 sider stå med det samme problemet. Det M3 måler, er at et tomt felt
+# leses som «under grensa» når uka ikke er talt. Det løses i tegningen:
+# «ikke talt» er skravert, som alt annet kilden ikke oppgir, og et tomt
+# lus-felt i en fiskeuke betyr da alltid «talt, under grensa». Lus står
+# fra 2012.
+#
+# KANTUKENE er ukene mellom første klarering i registeret og første uke
+# hos BarentsWatch, og ukene etter siste uke hos BarentsWatch for en
+# lokalitet som fortsatt står i registeret. MÅLT på de samme 1 031: 882
+# uker på 271 sider før (median 1 uke, lengst 216), 57 uker på 2 sider
+# etter. De er innenfor spennet tidsaksen gir stripa, og tegnes som
+# skravur: registeret sier at lokaliteten fantes, kilden sier ingenting.
+# Det er verken fisk eller brakk. Før spennet og etter det tegnes ingenting.
+#
+# ## Fire felt i tidsaksen, tre på siden
+#
+# `sykdom` står i tidsaksen fra uke 48/2024 (Mattilsynets tilfeller, R5 og
+# R8), og oppdraget for 16c ber om det. Det vises IKKE, og det er ikke en
+# utelatelse: Heine bestemte 03.11.2026 at ILA og PD ikke står noe sted
+# på nettstedet før Mattilsynet er bygget som egen kilde
+# (`IKKE_PUBLISERTE_FELT`). `publiseringsvakt.sykdomsflagg()` feller et
+# bygg som har dem, og funnet kan ikke kvitteres ut. Mattilsynets
+# tilfeller har heller ingen attribusjon i kildekjeden, og kroppen
+# tidsaksen leser, er fra 04.11.2026 og hentes ikke på nytt. Feltet er
+# tegnet ferdig under; det tas inn ved å legge «sykdom» til `STRIPE_VIST`
+# når forbudet er løftet, ikke ved å gå rundt vakten.
+
+# Feltene i tidsaksens stripe, ovenfra og ned slik de tegnes.
+STRIPEFELT = ("lus", "grunn", "behandling", "sykdom")
+# Feltene som vises. Se «Fire felt i tidsaksen, tre på siden» over.
+STRIPE_VIST = ("lus", "grunn", "behandling")
+
+# (felt, tidsaksens verdi) -> (tegnet, ordet). EKSAKT, som `JANEI`: en
+# verdi som verken står her eller i `STRIPE_TOMT`, er en verdi siden ikke
+# kjenner, og da stopper den i stedet for å tegne et tomt felt.
+STRIPETEGN = {
+    ("grunn", "fisk"): ("drift", "i drift"),
+    ("grunn", "brakk"): ("brakk", "brakklagt"),
+    ("grunn", "utenfor"): ("skravur", "utenfor lusetellingen"),
+    ("lus", "over"): ("over", "lus over grensa"),
+    ("lus", "ikke_talt"): ("skravur", "lus ikke talt"),
+    ("behandling", "ja"): ("behandling", "behandling"),
+    ("behandling", "ukjent"): ("skravur", "behandling ikke oppgitt"),
+    ("sykdom", "ukjent"): ("skravur", "sykdom ikke oppgitt"),
+}
+# KILDENS NEI ER ET TOMT FELT: talt og under grensa, ingen behandling,
+# ingen åpen sak. Tomt er også uka feltet ikke gjelder (None i tidsaksen).
+STRIPE_TOMT = frozenset({("lus", "under"), ("behandling", "nei"),
+                         ("sykdom", "ingen")})
+# Hvorfor grunnen er ukjent, i tidsaksens fire slag.
+GRUNN_UKJENT_ORD = {
+    "hull": "mangler hos kilden",
+    "felt_mangler": "ikke oppgitt",
+    "klarert_ikke_i_kilden": "klarert, ikke hos BarentsWatch",
+    "i_registeret_borte_fra_kilden": "i registeret, ikke hos BarentsWatch",
+}
+# Tegnene som gjør at stripa har noe å vise. Bare skravur er ingen stripe.
+STRIPE_MERKER = frozenset({"drift", "brakk", "over", "behandling", "sykdom"})
+
+# DEN BREDE STRIPA står på lusegrafens akse (`GRAF_BREDDE`, `GRAF_MARG`),
+# så en brakkperiode står rett over ukene uten søyler (16c, tillegg 3).
+# Høyden per felt, og lufta mellom dem.
+BRED_FELT = {"lus": 7, "grunn": 12, "behandling": 7, "sykdom": 7}
+BRED_LUFT = 3
+BRED_KANT = 2
+# Linja under et felt kilden bare fyller en del av tiden: så langt linja
+# går, er et tomt felt kildens «nei». Etter den sier kilden ingenting.
+STRIPE_LINJE = 1.5
+
+# DEN SMALE STRIPA er tegnet for 390 px, ikke skalert ned (tillegg 3):
+# én rad per ISO-år og 6 enheter per uke, i en tegneflate på 358 enheter
+# (40 til årstallet og 53 uker), så én enhet er én piksel på 390. R8 målte
+# 6,05 px per uke som det som får 53 uker inn på 358 px uten vannrett
+# rulling.
+SMAL_BREDDE = 358
+SMAL_ETIKETT = 40
+SMAL_CELLE = 6
+SMAL_FELT = {"lus": 3, "grunn": 7, "behandling": 3, "sykdom": 3}
+SMAL_LUFT = 1.5
+SMAL_RADLUFT = 5
+
+
+@dataclass(frozen=True)
+class Stripedata:
+    """Stripa slik tidsaksen sier den, for lokalitetene som har side.
+
+    `rader` er {loknr: ramme}, én rad per uke i lokalitetens spenn, eldst
+    først, med `tidsakse.STRIPEKOLONNER`. Resten gjelder hele laget og
+    kommer fra `tidsakse.Stripelag`.
+    """
+    rader: dict[str, pl.DataFrame]
+    siste_uke: str = ""
+    behandling: tuple[str, str] | None = None
+    sykdom_fra: str = ""
+    sykdom_hentet: str = ""
+
+
+def les_stripe(lokaliteter=None) -> Stripedata:
+    """Stripa fra tidsaksen, lest én gang per bygg (`tidsakse.stripelag()`).
+
+    `lokaliteter` begrenser radene til dem som skal ha side. Reglene
+    regnes av alle lokalitetene uansett.
+    """
+    import tidsakse
+
+    lag = tidsakse.stripelag(lokaliteter=lokaliteter)
+    rader = {str(nokkel[0] if isinstance(nokkel, tuple) else nokkel): ramme
+             for nokkel, ramme in lag.tabell.partition_by(
+                 "lokalitet", as_dict=True, maintain_order=True).items()}
+    return Stripedata(rader, lag.siste_uke, lag.behandling, lag.sykdom_fra,
+                      lag.sykdom_hentet)
+
+
+def _sykdomsord(rad: dict) -> str:
+    """Ordet for en åpen sak: sykdommen og statusen Mattilsynet fører (R5
+    T6: ordet er statusen feltet bærer, aldri «har»)."""
+    deler = []
+    for navn, status in (("ILA", rad.get("sykdom__ila")),
+                         ("PD", rad.get("sykdom__pd"))):
+        if status in ("mistanke", "påvist"):
+            deler.append(f"{navn} {status}")
+        elif status == "uavklart":
+            deler.append(f"{navn}, status uavklart")
+    return " og ".join(deler) or "åpen sak"
+
+
+def _stripetegn(felt: str, rad: dict) -> tuple[str, str] | None:
+    """(tegnet, ordet) for ett felt én uke, eller None for et tomt felt."""
+    verdi = rad.get(f"stripe__{felt}")
+    if verdi is None or (felt, verdi) in STRIPE_TOMT:
+        return None
+    if felt == "grunn" and verdi == "ukjent":
+        slag = rad.get("stripe__grunn_ukjent") or ""
+        return "skravur", GRUNN_UKJENT_ORD.get(slag, "ikke oppgitt")
+    if felt == "sykdom" and verdi == "aktiv":
+        return "sykdom", _sykdomsord(rad)
+    if (felt, verdi) not in STRIPETEGN:
+        raise ValueError(f"syklusstripa: ukjent verdi {verdi!r} i stripe__{felt} "
+                         f"({rad.get('lokalitet')}, {rad.get('mandag')})")
+    return STRIPETEGN[(felt, verdi)]
+
+
+def _lop(verdier: list) -> list[tuple[int, int, object]]:
+    """Sammenhengende like verdier som (fra, til, verdi), begge med. Løp
+    av None er ikke med: et tomt felt har ingen ting å tegne."""
+    ut, start = [], 0
+    for i in range(1, len(verdier) + 1):
+        if i == len(verdier) or verdier[i] != verdier[start]:
+            if verdier[start] is not None:
+                ut.append((start, i - 1, verdier[start]))
+            start = i
+    return ut
+
+
+def _g(tall: float) -> str:
+    """Et tall i en SVG-sti, uten haler: 6.0 -> «6», 4.50 -> «4.5»."""
+    return f"{round(tall, 2):g}"
+
+
+def _rekt(x: float, y: float, b: float, h: float) -> str:
+    return f"M{_g(x)} {_g(y)}h{_g(b)}v{_g(h)}h{_g(-b)}z"
+
+
+def _ukeakse(ukeplasser: int, bredde: int = GRAF_BREDDE,
+             marg: dict | None = None):
+    """x-plassen til uke nummer i på en akse med `ukeplasser` uker.
+
+    DEN SAMME UTREGNINGEN som i `lusegraf()`, og prøven
+    `test_stripa_og_grafen_staar_paa_samme_akse` holder dem like: stripa
+    og søylene under skal stå på samme piksel.
+    """
+    marg = marg or GRAF_MARG
+    steg = (bredde - marg["v"] - marg["h"]) / ukeplasser
+    return lambda i: round(marg["v"] + steg * i, 1)
+
+
+def _feltplasser(vist: tuple[str, ...], hoyder: dict, luft: float,
+                 start: float = 0.0) -> tuple[dict[str, float], float]:
+    """({felt: y}, samlet høyde) for feltene stablet ovenfra."""
+    y, plass = start, {}
+    for felt in vist:
+        plass[felt] = y
+        y += hoyder[felt] + luft
+    return plass, y - luft
+
+
+def _stripe_bred(lop: dict, mandager: list[str], vist: tuple[str, ...],
+                 perioder: dict[str, tuple[int, int]]) -> dict:
+    """Den brede stripa: ett bånd per felt på lusegrafens akse."""
+    n = len(mandager)
+    x = _ukeakse(n)
+    plass, bunn = _feltplasser(vist, BRED_FELT, BRED_LUFT, BRED_KANT)
+    grupper = []
+    for felt in vist:
+        y, h = plass[felt], BRED_FELT[felt]
+        per_tegn: dict[str, list[dict]] = defaultdict(list)
+        for a, b, (tegn, ord_) in lop[felt]:
+            bredde = round(max(x(b + 1) - x(a), 1.0), 1)
+            # RINGEN for brakk: streken på 1 ligger innenfor ukene den
+            # gjelder, en halv enhet inn på hver side.
+            ring = tegn == "brakk"
+            per_tegn[tegn].append({
+                "x": round(x(a) + 0.5, 1) if ring else x(a),
+                "b": round(max(bredde - 1, 0.3), 1) if ring else bredde,
+                "tittel": f"{visningsord.uker(mandager[a], mandager[b])}: {ord_}"})
+        grupper += [{"felt": felt, "tegn": t_, "lop": l_,
+                     "y": _rund(y + 0.5) if t_ == "brakk" else _rund(y),
+                     "h": h - 1 if t_ == "brakk" else h}
+                    for t_, l_ in per_tegn.items()]
+    forste = dt.date.fromisoformat(mandager[0])
+
+    def isoaar(k: int) -> int:
+        return (forste + dt.timedelta(weeks=k)).isocalendar()[0]
+
+    aar = [{"x": x(k), "etikett": str(isoaar(k))}
+           for k in range(1, n) if isoaar(k) != isoaar(k - 1)]
+    if aar:
+        aar = aar[::max(1, math.ceil(len(aar) * 34 / (x(n) - x(0))))]
+    return {"bredde": GRAF_BREDDE, "hoyde": _rund(bunn + BRED_KANT),
+            "grupper": grupper, "aar": aar,
+            # Høyden når stripa står uten graf under og bærer årstallene selv.
+            "hoyde_med_aar": _rund(bunn + BRED_KANT + 16),
+            "linjer": "".join(
+                f"M{_g(x(a))} {_g(plass[felt] + BRED_FELT[felt] + STRIPE_LINJE)}"
+                f"H{_g(x(b + 1))}" for felt, (a, b) in perioder.items())}
+
+
+def _rund(tall: float) -> float | int:
+    return int(tall) if float(tall).is_integer() else round(tall, 1)
+
+
+def _stripe_smal(tegn: dict, mandager: list[str], vist: tuple[str, ...],
+                 perioder: dict[str, tuple[int, int]]) -> dict:
+    """Den smale stripa: én rad per ISO-år, én celle per uke, og hvert
+    tegn som én sti. Ingen tittel per løp: på en telefon er det ingen
+    peker, og periodene står som tekst under."""
+    iso = [dt.date.fromisoformat(m).isocalendar() for m in mandager]
+    aar0 = iso[0][0]
+    plass, radhoyde = _feltplasser(vist, SMAL_FELT, SMAL_LUFT)
+    stigning = radhoyde + SMAL_RADLUFT
+
+    def celle(i: int) -> tuple[float, float]:
+        """(x, y for radens topp) for uke nummer i."""
+        return (SMAL_ETIKETT + (iso[i][1] - 1) * SMAL_CELLE,
+                (iso[i][0] - aar0) * stigning)
+
+    stier: dict[str, list[str]] = defaultdict(list)
+    for felt in vist:
+        h = SMAL_FELT[felt]
+        # Et løp brytes ved årsskiftet: neste uke står på neste rad.
+        nokler = [(t[0], iso[i][0]) if t else None
+                  for i, t in enumerate(tegn[felt])]
+        for a, b, (navn, _aar) in _lop(nokler):
+            x, y = celle(a)
+            y += plass[felt]
+            bredde = (b - a + 1) * SMAL_CELLE
+            if navn == "brakk":
+                # RINGEN: en halv enhet inn, så streken på 1 ligger innenfor
+                # cellene og to ringer etter hverandre ikke flyter sammen.
+                stier[navn].append(_rekt(x + 0.5, y + 0.5, bredde - 1, h - 1))
+            elif navn == "behandling":
+                # PRIKKER, én per uke: formen skiller behandling fra lus
+                # over grensa uten farge (R8: 1,11 i lyshet mellom dem).
+                stier[navn] += [_rekt(x + k * SMAL_CELLE + 1.5, y, 3, h)
+                                for k in range(b - a + 1)]
+            else:
+                stier[navn].append(_rekt(x, y, bredde, h))
+    # LINJA UNDER ET FELT MED EN PERIODE, rad for rad: ukene i raden som
+    # ligger i perioden.
+    linjer = []
+    for felt, (fra, til) in perioder.items():
+        i_perioden = [iso[i][0] if fra <= i <= til else None
+                      for i in range(len(mandager))]
+        for a, b, _aar in _lop(i_perioden):
+            x, y = celle(a)
+            linjer.append(f"M{_g(x)} {_g(y + plass[felt] + SMAL_FELT[felt] + 1)}"
+                          f"h{_g((b - a + 1) * SMAL_CELLE)}")
+    rader = iso[-1][0] - aar0 + 1
+    return {
+        "bredde": SMAL_BREDDE, "hoyde": _rund(rader * stigning - SMAL_RADLUFT),
+        # Årstallet står høyrestilt mot cellene, med lufta mellom.
+        "etikett_x": SMAL_ETIKETT - 6,
+        "stier": [{"tegn": t_, "d": "".join(d)} for t_, d in stier.items()],
+        "aar": [{"etikett": str(aar0 + r),
+                 "y": _rund(r * stigning + plass["grunn"] + SMAL_FELT["grunn"] + 1.5)}
+                for r in range(rader)],
+        "linjer": "".join(linjer),
+    }
+
+
+# Lengste linje i tekstversjonen. Avsnittsgrensa er 110 tegn
+# (`publiseringsvakt.AVSNITTSGRENSE`); ti tegn margin for et langt ord.
+STRIPETEKST_LINJE = 100
+
+
+def _brekk(biter: list[str], skille: str = ", ", foran: int = 0) -> list[str]:
+    """Bitene satt sammen til linjer på høyst `STRIPETEKST_LINJE` tegn,
+    medregnet `foran` tegn som kalleren setter foran hver linje."""
+    linjer, linje = [], ""
+    for bit in biter:
+        if linje and foran + len(linje) + len(skille) + len(bit) > STRIPETEKST_LINJE:
+            linjer.append(linje)
+            linje = bit
+        else:
+            linje = f"{linje}{skille}{bit}" if linje else bit
+    return linjer + [linje] if linje else linjer
+
+
+def _stripe_tekst(tegn: dict, mandager: list[str], vist: tuple[str, ...]
+                  ) -> list[dict]:
+    """Stripa som tekst, år for år: det samme som tegningen, av de samme
+    løpene. For skjermleser og søk, og for den som vil ha ukene i ord.
+
+        [{"aar": "2013", "linjer": ["uke 1–25 i drift, uke 26–39 brakklagt, …",
+                                    "lus over grensa uke 30"]}]
+
+    Grunnen står kronologisk, som raden leses fra venstre. De andre
+    feltene står med ordet først og ukene etter.
+    """
+    iso = [dt.date.fromisoformat(m).isocalendar() for m in mandager]
+
+    def spenn(a: int, b: int) -> str:
+        return f"{iso[a][1]}" if a == b else f"{iso[a][1]}–{iso[b][1]}"
+
+    # Ordene i den rekkefølgen `STRIPETEGN` fører dem: tegnet før skravuren.
+    ordrekke = {ord_: i for i, (_tegn, ord_) in enumerate(STRIPETEGN.values())}
+    per_aar: dict[int, list[str]] = defaultdict(list)
+    for felt in vist:
+        nokler = [(t[1], iso[i][0]) if t else None
+                  for i, t in enumerate(tegn[felt])]
+        lop = _lop(nokler)
+        if felt == "grunn":
+            biter: dict[int, list[str]] = defaultdict(list)
+            for a, b, (ord_, aar) in lop:
+                biter[aar].append(f"uke {spenn(a, b)} {ord_}")
+            for aar, b_ in biter.items():
+                per_aar[aar] = _brekk(b_) + per_aar[aar]
+            continue
+        uker: dict[tuple[int, str], list[str]] = defaultdict(list)
+        for a, b, (ord_, aar) in lop:
+            uker[(aar, ord_)].append(spenn(a, b))
+        # FAST REKKEFØLGE innenfor feltet: tegnet først («lus over grensa»),
+        # skravuren etter («lus ikke talt»), uansett hva som kom først i året.
+        for (aar, ord_), u in sorted(uker.items(), key=lambda x: (
+                x[0][0], ordrekke.get(x[0][1], len(ordrekke)))):
+            fortsatt = f"{ord_}, fortsatt: uke "
+            linjer = _brekk(u, foran=len(fortsatt))
+            per_aar[aar] += [f"{ord_} uke {linjer[0]}"] + [
+                fortsatt + l_ for l_ in linjer[1:]]
+    return [{"aar": str(aar), "linjer": per_aar[aar]}
+            for aar in sorted(per_aar) if per_aar[aar]]
+
+
+def _stripeforklaring(vist: tuple[str, ...], til: str,
+                      data: Stripedata) -> list[dict]:
+    """Forklaringen av feltene, hvert med kilde og dato (16c, punkt 1e).
+
+    Kilden er den som oppgir feltet, og datoen er den siste uka feltet
+    har en verdi: stripas siste uke for drift og lus, uka kilden sluttet
+    å fylle behandlingsflaggene for behandling.
+    """
+    from paastand import OPPGITT, REGNET, UKE, VURDERT, Paastand, herkomst
+
+    def h(kilde: str, gjelder: str, nivaa: str, felt: str) -> dict:
+        return herkomst(Paastand("syklus", kilde, gjelder, "", nivaa=nivaa,
+                                 felt=felt, periode=UKE))
+
+    ut = []
+    for felt in vist:
+        if felt == "grunn":
+            ut.append({"felt": felt, "navn": "Drift", "nivaa": VURDERT,
+                       "tekst": "Brakklagt er BarentsWatchs «trolig uten fisk». "
+                                "I drift er de andre ukene i tellingen.",
+                       "herkomst": h("lusetall", til, VURDERT, "brakklagt")})
+        elif felt == "lus":
+            ut.append({"felt": felt, "navn": "Lus", "nivaa": REGNET,
+                       "tekst": "Voksne hunnlus på eller over tiltaksgrensa "
+                                "BarentsWatch oppgir for uka.",
+                       "herkomst": h("sjotemperatur", til, REGNET, "lusegrense")})
+        elif felt == "behandling" and data.behandling:
+            slutt = min(data.behandling[1], til)
+            ut.append({"felt": felt, "navn": "Behandling", "nivaa": OPPGITT,
+                       "tekst": "Mekanisk fjerning eller medikamentell "
+                                "behandling. Kilden fyller feltet til "
+                                f"{visningsord.uke(data.behandling[1])}.",
+                       "herkomst": h("lusetall", slutt, OPPGITT,
+                                     "har_mekanisk_fjerning")})
+        elif felt == "sykdom" and data.sykdom_fra:
+            ut.append({"felt": felt, "navn": "Sykdom", "nivaa": OPPGITT,
+                       "tekst": "Åpen sak hos Mattilsynet, med mistanke eller "
+                                f"påvist, fra {visningsord.uke(data.sykdom_fra)}.",
+                       "herkomst": {"kilde": "mattilsynet", "kort": "Mattilsynet",
+                                    "gjelder": data.sykdom_hentet,
+                                    "vist": visningsord.kortdato(data.sykdom_hentet)}})
+    return ut
+
+
+def syklusstripe(rader, data: Stripedata | None,
+                 vist: tuple[str, ...] = STRIPE_VIST) -> dict | None:
+    """Alt malen trenger for stripa til én lokalitet. Ingen HTML her.
+
+    None når tidsaksen ikke har lokaliteten (den står ikke hos
+    BarentsWatch). Ellers en dict, og `vises` sier om det er noe å tegne:
+    en lokalitet som er utenfor lusetellingen i hver uke, har tall om
+    spennet og ingen figur. En ramme med bare skravur later som om den
+    har et innhold.
+
+    `rader` er lokalitetens ramme i `Stripedata.rader`, eller en liste
+    dicts med de samme nøklene (prøvene).
+    """
+    if data is None or rader is None:
+        return None
+    uker = rader.to_dicts() if isinstance(rader, pl.DataFrame) else list(rader)
+    if not uker:
+        return None
+    mandager = [u["mandag"] for u in uker]
+    forste = dt.date.fromisoformat(mandager[0])
+    if any(dt.date.fromisoformat(m) != forste + dt.timedelta(weeks=i)
+           for i, m in enumerate(mandager)):
+        raise ValueError("syklusstripa: radene er ikke én per uke i spennet")
+
+    tegn = {felt: [_stripetegn(felt, u) for u in uker] for felt in vist}
+    grunn = [u["stripe__grunn"] for u in uker]
+    teller = Counter(grunn)
+    ut = {"fra": mandager[0], "til": mandager[-1], "uker": len(uker),
+          "fisk": teller["fisk"], "brakk": teller["brakk"],
+          "utenfor": teller["utenfor"], "ukjent": teller["ukjent"]}
+    if not any(t and t[0] in STRIPE_MERKER for felt in vist for t in tegn[felt]):
+        return {"vises": False, **ut}
+
+    lop = {felt: _lop(tegn[felt]) for felt in vist}
+    # PERIODENE: ukene i spennet der kilden fyller et felt den ikke har
+    # fylt hele tiden. Behandling til uka kilden sluttet, sykdom fra uka
+    # Mattilsynets tilfeller er hele. Utenfor perioden tegnes feltet ikke
+    # (R8 U2), og en tynn linje under feltet viser hvor langt perioden går:
+    # et tomt felt over linja er kildens «nei», uten linje er det ingenting.
+    perioder: dict[str, tuple[int, int]] = {}
+
+    def periode(felt: str, fra: str, til: str) -> None:
+        inne = [i for i, m in enumerate(mandager) if fra <= m <= til]
+        if inne:
+            perioder[felt] = (inne[0], inne[-1])
+
+    if "behandling" in vist and data.behandling:
+        periode("behandling", *data.behandling)
+    if "sykdom" in vist and data.sykdom_fra:
+        periode("sykdom", data.sykdom_fra, mandager[-1])
+
+    from paastand import REGNET, UKE, Paastand, herkomst
+    tegn_brukt = {t[0] for felt in vist for t in tegn[felt] if t}
+    return {
+        "vises": True, **ut, "felt": list(vist),
+        # Løpene som (første mandag, siste mandag, tegn, ord), per felt:
+        # det prøvene holder mot tidsaksen, og det tegningene er laget av.
+        "lop": {felt: [{"fra": mandager[a], "til": mandager[b],
+                        "tegn": t[0], "ord": t[1]} for a, b, t in lop[felt]]
+                for felt in vist},
+        "tegn": sorted(tegn_brukt),
+        "bred": _stripe_bred(lop, mandager, vist, perioder),
+        "smal": _stripe_smal(tegn, mandager, vist, perioder),
+        "tekst": _stripe_tekst(tegn, mandager, vist),
+        "behandling_til": (data.behandling[1] if "behandling" in vist
+                           and data.behandling else ""),
+        "forklaring": _stripeforklaring(vist, mandager[-1], data),
+        # Stripa som helhet: en sammenstilling av ukene, regnet av
+        # tidsaksen, og gjelder til og med siste uke.
+        "herkomst": herkomst(Paastand("syklus", "lusetall", mandager[-1], "",
+                                      nivaa=REGNET, periode=UKE)),
+    }
 
 
 # ------------------------------------------------- DE TO HISTORIKKENE
@@ -5925,6 +6435,18 @@ def bygg_lokalitet(loknr: str, felles: Felles | None = None) -> dict:
     tillatelsesrader = _tillatelsesrader(mine_till, uten_eier, former)
     dekning = felles.dekning_fra if felles else _dekning_fra()
 
+    # SYKLUSSTRIPA, fra tidsaksen. Uten `felles` leses den for denne ene
+    # lokaliteten, av den samme funksjonen: reglene regnes av alle
+    # lokalitetene uansett, så svaret er det samme begge veier.
+    stripedata = (getattr(felles, "stripe", None) if felles is not None
+                  else les_stripe([loknr]))
+    striperader = stripedata.rader.get(loknr) if stripedata else None
+    stripe = syklusstripe(striperader, stripedata)
+    # Den lange grafen står på stripas akse når stripa tegnes, så
+    # periodene står rett over søylene.
+    grafakse = ((stripe["fra"], stripe["uker"])
+                if stripe and stripe["vises"] else None)
+
     lok = {
         "loknr": loknr,
         "navn": a.get("navn", ""),
@@ -6027,7 +6549,9 @@ def bygg_lokalitet(loknr: str, felles: Felles | None = None) -> dict:
         # slutten av den. At de to kommer fra SAMME liste er det som
         # gjør at de ikke kan bli uenige.
         "lus_serie": serie,
-        "lusegraf": lusegraf(serie),
+        "lusegraf": lusegraf(serie, grafakse),
+        # ---- syklusstripa, fra tidsaksen ----
+        "stripe": stripe,
         "lusperioder": produksjonsperioder(
             serie, lusedatoer[-1] if lusedatoer else ""),
         # Nedlastingene. `lusetall.csv` er ikke lenger blant dem, men
@@ -12568,7 +13092,11 @@ def skriv_alle(rot: Path = UT, grense: int | None = None
     byggedato()
     t0 = time.perf_counter()
     felles = les_felles()
-    tider["felleslesing"] = time.perf_counter() - t0
+    # TIDSAKSEN ER EN EGEN FASE: stripa leses av `tidsakse.stripelag()`
+    # inne i felleslesingen, og tiden den tar, føres for seg.
+    stripetid = felles.lesetider.get("tidsakse", 0.0)
+    tider["felleslesing"] = time.perf_counter() - t0 - stripetid
+    tider["tidsakse"] = stripetid
 
     t0 = time.perf_counter()
     mal = _miljo().get_template("lokalitet.html.j2")

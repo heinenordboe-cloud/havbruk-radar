@@ -167,6 +167,19 @@ PAR = [
     # må snu med den — samme felle som knappeteksten gikk i.
     ("--soyle-tekst", "--hav5", AA_TEKST, "tekst i en fylt ukerute", 1.0),
 
+    # SYKLUSSTRIPA (16c). Hvert tegn bærer en tilstand og skal synes mot
+    # arket, 3:1 (WCAG 1.4.11). Formen skiller dem fra hverandre, ikke
+    # fargen: flate, ring, skravur, strek og prikker. Ringen rundt
+    # «brakklagt» er brakkgrått, `--ink-dempet` (tillegg 5).
+    ("--hav5", "--papir", AA_GRAFIKK, "stripa: i drift", 1.0),
+    ("--ink-dempet", "--papir", AA_GRAFIKK, "stripa: ringen rundt brakklagt", 1.0),
+    ("--ink-dempet", "--papir", AA_GRAFIKK, "stripa: behandling", 1.0),
+    ("--rust", "--papir", AA_GRAFIKK, "stripa: lus over grensa", 1.0),
+    ("--ink", "--papir", AA_GRAFIKK, "stripa: skravuren (55 % blekk)", 0.55),
+    ("--ink-ring", "--papir", AA_GRAFIKK, "stripa: linja under behandling", 1.0),
+    ("--hav9", "--papir", AA_GRAFIKK, "stripa: sykdom (tegnet, ikke vist)", 1.0),
+    ("--ink-dempet", "--papir", AA_TEKST, "stripa: årstallene", 1.0),
+
     # ---- MØRK FLATE ----
     # Heroen, headeren på undersidene, kystseksjonen og bunnteksten.
     # `--hav-tittel` og ikke `--farge-tekst`: på hav er blekk 1,2:1.
@@ -238,6 +251,37 @@ def test_aa_paa_hvert_par():
         if k < krav:
             feil.append(f"{hvor}: {p[fg]} på {p[bg]} = {k:.2f}:1, krever {krav}")
     assert not feil, "\n".join(feil)
+
+
+# Tegnene i syklusstripa: klassen i stilarket, egenskapen som bærer
+# fargen, og tokenet `PAR` over måler. Holdt sammen her, så paret ikke
+# måler en farge stripa har sluttet å bruke.
+STRIPETEGN = {
+    ".ss-drift": ("fill", "--hav5"),
+    ".ss-brakk": ("stroke", "--ink-dempet"),
+    ".ss-behandling": ("fill", "--ink-dempet"),
+    ".ss-over": ("fill", "--rust"),
+    ".ss-skr": ("fill", "--ink"),
+    ".ss-linje": ("stroke", "--ink-ring"),
+    ".ss-sykdom": ("fill", "--hav9"),
+}
+
+
+def test_stripas_tegn_bruker_fargene_som_er_maalt():
+    """Hvert tegn i syklusstripa henter fargen fra tokenet kontrastparet
+    måler, og skravuren har 55 % dekning, som paret regner med. Brakkgrått
+    er `--ink-dempet`, #566266 (16c, tillegg 5)."""
+    css = STIL.read_text(encoding="utf-8")
+    maalt = {fg for fg, _bg, _krav, hvor, _a in PAR if hvor.startswith("stripa:")}
+    for klasse, (egenskap, token) in STRIPETEGN.items():
+        regel = re.search(rf"{re.escape(klasse)}\s*\{{([^}}]*)\}}", css)
+        assert regel, f"{klasse} finnes ikke i stilarket"
+        assert re.search(rf"\b{egenskap}:\s*var\({token}\)", regel.group(1)), (
+            klasse, regel.group(1))
+        assert token in maalt, f"{token} ({klasse}) står ikke blant parene"
+    assert re.search(r"\.ss-skr\s*\{[^}]*fill-opacity:\s*0\.55", css)
+    assert re.search(r"\.ss-brakk\s*\{[^}]*fill:\s*none", css), "ringen er ikke en flate"
+    assert palett()["--ink-dempet"] == "#566266"
 
 
 def test_baandet_er_en_flate():

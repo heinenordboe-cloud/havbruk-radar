@@ -364,6 +364,10 @@ def _side(_maaler=None, **overstyr) -> str:
     # felter som beskriver samme uker og kan sies hver for seg, er
     # formen på F6 og F7.
     lok.setdefault("lusegraf", nettsted.lusegraf(lok["lus_serie"]))
+    # SYKLUSSTRIPA kommer fra tidsaksen, og suiten leser ikke datarepoet:
+    # uten den er siden som for en lokalitet tidsaksen ikke har. Prøvene
+    # for stripa sender den inn (tests/test_syklusstripe.py).
+    lok.setdefault("stripe", None)
     lok.setdefault("lusperioder", nettsted.produksjonsperioder(
         lok["lus_serie"],
         lok["lus_serie"][-1]["dato"] if lok["lus_serie"] else ""))
@@ -954,7 +958,7 @@ def test_skriv_alle_gir_en_mappe_med_side_og_csv_per_lokalitet(datamappe, tmp_pa
         assert (ut / "lokalitet" / loknr / nettsted.CSV_FILNAVN).is_file()
     # Én fase per sidetype, og hver fase MÅLES. En fase som ikke måles
     # er en fase ingen ser vokse.
-    assert set(tider) == {"felleslesing", "malkompilering",
+    assert set(tider) == {"felleslesing", "tidsakse", "malkompilering",
                           "rendring_og_skriving", "produksjonsomraader",
                           "selskaper", "forside", "indekser", "kommuner",
                           "fasiten", "endringssider", "feeder", "maskinfiler",
@@ -3897,9 +3901,13 @@ def test_grenselinja_staar_paa_siden_med_tegnforklaring():
         " ".join(_om().split())
 
 
-def test_baandene_dekker_brakklagte_uker_og_bare_dem():
+def test_brakklagte_uker_telles_men_tegnes_ikke_i_grafen():
+    """Brakkleggingen sto som en grå stripe under aksen til 26.11.2026.
+    Syklusstripa viser den nå (16c, tillegg 2), og grafen har ingen strek:
+    den samme opplysningen to ganger i én figur er én for mye. Tallene
+    står: hvor mange uker uten tall brakkleggingen forklarer."""
     g = nettsted.lusegraf(_uker(0.1, None, None, 0.2, None, brakk=(1, 2)))
-    assert len(g["baand"]) == 1
+    assert "baand" not in g and "brakk_y" not in g
     assert g["brakklagt"] == 2
     # 3 hull, 2 forklart av brakklegging, 1 uforklart. Regnestykket står
     # i bildeteksten, framfor at båndene ser ut som om de dekker alt.
@@ -3939,18 +3947,16 @@ def test_grafen_og_tabellen_teller_de_samme_ukene():
 
 def test_grafen_rendres_med_aksen_under_soylene():
     """SVG har ingen z-indeks. Rekkefølgen i markupen ER lagdelingen:
-    aksen under søylene, og brakkleggingsstripa sist fordi den ligger
-    UNDER nullinja og ikke kan dekke noe.
+    aksen under søylene, og grenselinja over dem.
 
-    Brakkleggingsstripa er lav og under aksen fra 22.09.2026. Et bånd
-    over hele plottet, som det var før, leses som en verdi på y-aksen —
-    og brakklegging er ikke en luseverdi."""
+    Brakkleggingen tegnes ikke i grafen fra 26.11.2026 (16c, tillegg 2):
+    verken stripa under aksen eller ordet i tegnforklaringen."""
     serie = _uker(0.1, 0.2, None, 0.3, 0.4, brakk=(2,))
     html = _side(lus_serie=serie, lusegraf=nettsted.lusegraf(serie))
     assert html.index('class="akse"') < html.index('class="soyler"')
-    assert html.index('class="soyler"') < html.index('class="brakk"')
+    assert 'class="brakk"' not in html and "tegn-brakk" not in html
     # Fire uker med tall gir fire søyler; hullet gir ingen.
-    assert html.count("<rect") == 4 + 1      # fire søyler + ett brakkbånd
+    assert html.count("<rect") == 4
 
 
 def test_siden_uten_lusetall_beholder_TABELLEN():
@@ -5905,16 +5911,23 @@ def test_aarsskiftene_staar_paa_sin_plass_ogsaa_inne_i_hullet():
     assert [a["x"] for a in med["aar"]] == [a["x"] for a in uten["aar"]]
 
 
-def test_et_brakkband_brytes_av_et_hull():
-    """En uke lokaliteten ikke står i hos kilden, vet vi ikke om den var
-    brakklagt. Båndet skal ikke dekke den."""
-    brakk = {"2018-11-19", "2018-12-17"}    # uka før og uka etter 20797s hull
-    g = nettsted.lusegraf(_serie_med_hull("2018-11-26", "2018-12-10",
-                                          brakk=brakk))
-    assert len(g["baand"]) == 2
-    steg = g["plott_bredde"] / 767
-    for b in g["baand"]:
-        assert b["bredde"] == pytest.approx(max(steg, 1.0), abs=0.15)
+def test_hullet_telles_i_seriens_eget_spenn_ogsaa_paa_en_lengre_akse():
+    """Står grafen på syklusstripas akse, som kan begynne før første rad
+    (klarert, ikke hos BarentsWatch ennå), er ukene før første rad ikke
+    hull i serien. `mangler` er ukene MELLOM første og siste rad, som
+    `manglende_uker()` regner dem, og søylene står på aksens plasser."""
+    serie = _serie_med_hull("2018-11-26", "2018-12-10")
+    alene = nettsted.lusegraf(serie)
+    forste = dt.date.fromisoformat(serie[0]["dato"])
+    start = (forste - dt.timedelta(weeks=20)).isoformat()
+    paa_akse = nettsted.lusegraf(serie, (start, alene["ukeplasser"] + 20))
+    assert alene["mangler"] == paa_akse["mangler"] == 3
+    assert paa_akse["ukeplasser"] == alene["ukeplasser"] + 20
+    steg = paa_akse["plott_bredde"] / paa_akse["ukeplasser"]
+    assert paa_akse["soyler"][0]["x"] == round(paa_akse["plott_x"] + steg * 20, 1)
+    # En serie som ikke får plass på aksen, er en feil og ikke en gjetning.
+    with pytest.raises(ValueError):
+        nettsted.lusegraf(serie, (start, 10))
 
 
 def test_en_serie_som_ikke_er_en_rad_per_uke_kaster():

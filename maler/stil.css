@@ -2126,6 +2126,99 @@ figcaption {
 .tegn-brakk { background: var(--ink-dempet); opacity: 0.45; block-size: 4px; }
 .tegn-strek { inline-size: 16px; flex: none; border-block-start: 1.5px dashed var(--rust); }
 
+/* ---- syklusstripa (16c) ----
+ *
+ * Én celle per uke, lest av tidsaksen (`nettsted.syklusstripe()`). TO
+ * TEGNINGER av stripa står i markupen, og beholderen velger etter sin
+ * EGEN bredde, ikke vinduets: på 1024 er spalta 517 px og vinduet bredt.
+ * Under 45rem tegnes stripa med én rad per år, laget for 390 px. Fra
+ * 45rem står den som ett bånd per felt over den lange grafen, på samme
+ * akse.
+ *
+ * En nettleser uten `@container` får den smale tegningen på alle bredder.
+ *
+ * HVERT TEGN HAR EN FORM, ikke bare en farge: flate (i drift), ring
+ * (brakklagt), skravur (kilden oppgir ikke noe), strek over båndet (lus
+ * over grensa) og prikker under (behandling). Fargene er MÅLT mot arket i
+ * tests/test_kontrast.py; ringen er brakkgrått, 5,46:1. */
+.syklus { container-type: inline-size; }
+.syklus .kun-bred { display: none; }
+
+@container (min-width: 45rem) {
+  .syklus .kun-bred { display: block; }
+  .syklus .kun-smal { display: none; }
+  /* Stripa står tett på grafen under, så periodene leses mot søylene. */
+  .syklusfigur { margin-block-end: var(--rom-4); }
+}
+
+.syklusstripe {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+/* Tegnet for 390: holder størrelsen sin i en bredere spalte. */
+.syklusstripe.kun-smal { max-inline-size: 30rem; }
+
+/* Tegnforklaringen står FØR stripa, og følger den i spalta. */
+.syklusfigur figcaption { margin-block: 0 var(--rom-8); }
+
+.ss-drift { fill: var(--hav5); }
+.ss-brakk { fill: none; stroke: var(--ink-dempet); stroke-width: 1; }
+.ss-skr { fill: var(--ink); fill-opacity: 0.55; }
+.ss-over { fill: var(--rust); }
+.ss-behandling { fill: var(--ink-dempet); }
+.ss-sykdom { fill: var(--hav9); }
+/* Linja under et felt kilden bare fyller en del av tiden. */
+.ss-linje { fill: none; stroke: var(--ink-ring); stroke-width: 0.75; }
+
+.ss-aar,
+.ss-aar-bred {
+  font-family: var(--skrift-tekst);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-dempet);
+}
+
+.ss-aar { font-size: 13px; text-anchor: end; }
+.ss-aar-bred { font-size: 11px; }
+
+/* Tegnene i forklaringen, i samme form som i stripa. */
+.ss-t-drift,
+.ss-t-brakk,
+.ss-t-skravur { inline-size: 14px; block-size: 8px; }
+.ss-t-drift { background: var(--hav5); }
+.ss-t-brakk { box-shadow: inset 0 0 0 1px var(--ink-dempet); }
+.ss-t-skravur { background-image: var(--skravur-papir); }
+.ss-t-over,
+.ss-t-behandling,
+.ss-t-sykdom { inline-size: 15px; block-size: 3px; }
+.ss-t-over { background: var(--rust); align-self: flex-start; margin-block-start: 0.35em; }
+.ss-t-behandling {
+  align-self: flex-end;
+  margin-block-end: 0.35em;
+  background: repeating-linear-gradient(90deg, var(--ink-dempet) 0 3px, transparent 3px 6px);
+}
+.ss-t-sykdom { background: var(--hav9); align-self: flex-end; margin-block-end: 0.35em; }
+
+/* STRIPA SOM TEKST, og feltene forklart: navnet eller året til venstre,
+   linjene til høyre, én spalte. */
+.stripeliste { margin: var(--rom-8) 0 var(--rom-16); font-size: var(--tekst-s); }
+.stripeliste > div {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  column-gap: var(--rom-12);
+  padding-block: var(--rom-4);
+  border-block-end: 1px solid var(--papir3);
+}
+.stripeliste--felt > div { grid-template-columns: 5.5rem minmax(0, 1fr); }
+.stripeliste dt {
+  grid-column: 1;
+  grid-row: 1 / span 12;
+  color: var(--ink-dempet);
+  font-variant-numeric: tabular-nums;
+}
+.stripeliste dd { grid-column: 2; margin: 0; }
+
 .tall-mono {
   font-family: var(--skrift-tall);
   font-variant-numeric: tabular-nums;

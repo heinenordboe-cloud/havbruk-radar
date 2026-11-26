@@ -506,3 +506,15 @@ def test_kommunenavn_med_fylke():
     assert k("BØMLO") == "Bømlo"
     assert k("Indre Fosen", "TRØNDELAG") == "Indre Fosen, Trøndelag"
     assert k("", "") == ""
+
+
+def test_et_strekk_av_uker_skriver_aaret_en_gang_naar_det_er_det_samme():
+    """`uker()`: periodene i syklusstripa og hullene i lusetallserien. Én
+    uke, flere uker i samme ISO-år, og et strekk over et årsskifte."""
+    assert visningsord.uker("2013-06-24", "2013-06-24") == "uke 26, 2013"
+    assert visningsord.uker("2013-06-24", "2013-09-23") == "uke 26–39, 2013"
+    assert visningsord.uker("2013-09-30", "2015-06-29") == "uke 40, 2013–uke 27, 2015"
+    # ISO-året, ikke kalenderåret: 30.12.2019 er mandag i uke 1, 2020.
+    assert visningsord.uker("2019-12-30", "2020-01-06") == "uke 1–2, 2020"
+    # Det som ikke er en dato, kommer uendret igjennom.
+    assert visningsord.uker("ukjent", "2020-01-06") == "ukjent–uke 2, 2020"

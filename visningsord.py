@@ -841,6 +841,25 @@ def uke(iso: object) -> str:
     return f"uke {ukenr}, {aar}"
 
 
+def uker(fra: object, til: object) -> str:
+    """Et strekk av uker, fra og med til og med: «uke 26–39, 2013».
+
+    Én uke er «uke 26, 2013». Går strekket over et årsskifte (ISO-år),
+    står året på begge: «uke 40, 2013–uke 27, 2015». Det som ikke er to
+    datoer, kommer ut som `uke()` av hver, uendret der den er det.
+    """
+    _, a = _dagen(fra)
+    _, b = _dagen(til)
+    if a is None or b is None:
+        return f"{uke(fra)}–{uke(til)}"
+    (aa, ua, _), (ab, ub, _) = a.isocalendar(), b.isocalendar()
+    if (aa, ua) == (ab, ub):
+        return f"uke {ua}, {aa}"
+    if aa == ab:
+        return f"uke {ua}–{ub}, {aa}"
+    return f"uke {ua}, {aa}–uke {ub}, {ab}"
+
+
 def isouke(iso: object) -> str:
     """«2026-09-16» -> «2026-W38». Bare i filer, URL-er og `title`."""
     tekst, d = _dagen(iso)
