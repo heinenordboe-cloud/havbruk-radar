@@ -514,8 +514,14 @@ def test_antall_uker_i_teksten_er_antall_rader_og_hullet_navngis(
         assert ["Rader", str(n)] in om["Om dataene"]
 
         html = " ".join((mappe / "index.html").read_text().split())
-        if n:
+        if lok["lus_med_tall"]:
             assert f"{n} uker." in html or f"{n} uke." in html
+        elif n:
+            # UTEN ETT ENESTE LUSETALL vises ikke tabellen (16c, tillegg 8),
+            # og «Serien: … N uker.» sto under den. Tallet står da i linja
+            # over nedlastingene: «N av M uker, uten tall».
+            assert f"{n} av {lok['lusetall_snapshots']} uke" in html
+            assert "Serien:" not in html
 
     lok = nettsted.bygg_lokalitet("10001", felles)
     assert lok["lus_mangler"] == ["2026-08-03"]

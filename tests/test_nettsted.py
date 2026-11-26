@@ -1107,10 +1107,12 @@ def test_lokalitet_uten_lusetall_gir_ingen_tom_datetime(datamappe, tmp_path):
     html = (ut / "lokalitet" / "10002" / "index.html").read_text()
 
     assert 'datetime=""' not in html
-    assert "Ingen lusetall for denne lokaliteten." in html
+    assert "Ingen lusetall rapportert." in html
     assert "siste 0 uker" not in html
-    # ...og ankeret står, så en lenke til tabellen ikke dør av at den er tom
-    assert '<table id="lusetall-uke"' in html
+    # Ingen tabell uten ett eneste lusetall (16c, tillegg 8), men ankeret
+    # står på linja med nedlastingene, så en lenke dit ikke dør.
+    assert '<table id="lusetall-uke"' not in html
+    assert html.count('id="lusetall-uke"') == 1
 
 
 def test_csv_uten_uker_paastaar_ikke_et_spenn(datamappe, tmp_path):
@@ -3961,11 +3963,38 @@ def test_siden_uten_lusetall_beholder_TABELLEN():
 
 def test_siden_uten_lusetall_far_ingen_graf():
     html = _side(lus_serie=[], lus=[], lus_uker=0, lus_fra="", lus_til="",
-                 lusegraf=None, lusetall_snapshots=764)
+                 lus_med_tall=0, lusegraf=None, lusetall_snapshots=764)
     assert "<svg class=\"lusegraf\"" not in html
     assert "Ingen lusetall rapportert" in html
-    # Men tabellen står, med hode og null rader.
-    assert 'id="lusetall-uke"' in html
+    # Ankeret står, på linja med nedlastingene. Tabellen gjør det ikke.
+    assert html.count('id="lusetall-uke"') == 1
+    assert '<table id="lusetall-uke"' not in html
+
+
+def test_uten_ett_eneste_lusetall_vises_ikke_tabellen():
+    """16c, tillegg 8. Dirdal (10131) står hos BarentsWatch i alle ukene
+    uten ett tall: tabellen var 52 rader med «–» og flagg om et anlegg
+    kilden ikke teller lus på. Den vises ikke, kildens verdier står i
+    nedlastingene, og ankeret `#lusetall-uke` står på linja som lenker dit."""
+    uten = [dict(_uke_raa(), voksne_hunnlus="", lus_er_rapportert="False",
+                 er_landbasert="True", brakklagt="True")]
+    html = _side(lus_serie=uten, lus=nettsted.til_visning(uten), lus_uker=774,
+                 lus_med_tall=0, lus_uten_tall=774, lusegraf=None,
+                 lusetall_snapshots=774)
+    assert "<table id=\"lusetall-uke\"" not in html
+    assert "Tabell, siste" not in html
+    linje = re.search(r'<p class="etikettlinje" id="lusetall-uke">(.*?)</p>', html, re.S)
+    assert linje and "Kildens verdier for alle ukene" in linje.group(1)
+    assert _XLSX in linje.group(1) and _ZIP in linje.group(1)
+    # Brakkflagget for anlegget på land står ikke i noen tabellcelle.
+    assert 'data-felt="brakklagt"' not in html
+
+
+def test_med_ett_lusetall_staar_tabellen_og_ankeret_er_tabellens():
+    html = _side()
+    assert html.count('id="lusetall-uke"') == 1
+    assert '<table id="lusetall-uke"' in html
+    assert "Tabell, siste 1 uke" in " ".join(html.split())
 
 
 @pytest.mark.parametrize("arter, plassering, ventet", [

@@ -102,3 +102,48 @@ def test_samme_uke_viser_barentswatch_bare_innenfor_lusetellingen(stripelaget):
         tabell = MAANEDSTABELL.search(side)
         assert tabell and "Samme uke" not in tabell.group(), loknr
         assert 'data-felt="brakklagt"' not in tabell.group(), loknr
+
+
+# ------------------------------- tabellen uten ett eneste lusetall (tillegg 8)
+
+LUSETABELL = '<table id="lusetall-uke"'
+
+
+def _tall_i_nedlastingen(mappe: Path) -> int:
+    """Uker med et lusetall i CSV-en ved siden av siden: kildens verdier."""
+    import csv
+    linjer = [l for l in (mappe / "lusetall.csv").read_text("utf-8").splitlines()
+              if not l.startswith("#")]
+    return sum(1 for rad in csv.DictReader(linjer) if rad["voksne_hunnlus"].strip())
+
+
+@trenger_bygg
+def test_tabellen_over_52_uker_staar_bare_der_det_finnes_et_lusetall():
+    """En lokalitet uten ett eneste lusetall har ingen tabell over de siste
+    52 ukene. Kildens verdier står i nedlastingene, og siden lenker dit
+    fra linja som bærer ankeret `#lusetall-uke`.
+
+    Dirdal (10131): 774 av 774 uker hos BarentsWatch uten tall. Holdt mot
+    nedlastingen ved siden av hver side, som er kildens verdier.
+    """
+    med = uten = 0
+    feil = []
+    for fil in _lokalitetssider():
+        side = fil.read_text(encoding="utf-8")
+        tall = _tall_i_nedlastingen(fil.parent)
+        har_tabell = LUSETABELL in side
+        med += har_tabell
+        uten += not har_tabell
+        if har_tabell != (tall > 0):
+            feil.append((fil.parent.name, tall, har_tabell))
+        if side.count('id="lusetall-uke"') != 1:
+            feil.append((fil.parent.name, "ankeret", side.count('id="lusetall-uke"')))
+        if not har_tabell and not re.search(
+                r'<p class="etikettlinje" id="lusetall-uke">Kildens verdier for alle '
+                r'ukene:.*?\.xlsx.*?\.zip', side, re.S):
+            feil.append((fil.parent.name, "linja med nedlastingene mangler"))
+    assert not feil, f"{len(feil)} sider: {feil[:6]}"
+    assert med > 900 and uten > 500, (med, uten)
+    dirdal = (NETTSTED / "lokalitet" / "10131" / "index.html").read_text("utf-8")
+    assert LUSETABELL not in dirdal and "Tabell, siste" not in dirdal
+    assert _tall_i_nedlastingen(NETTSTED / "lokalitet" / "10131") == 0

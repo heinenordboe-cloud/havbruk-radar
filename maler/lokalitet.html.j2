@@ -848,8 +848,12 @@
       {% endif %}
     </dl>
     {#- NEDLASTINGENE FINNES OGSÅ UTEN TALL: «vi har sett etter og ikke
-        funnet noe» er et svar, og 404 er det ikke. #}
-    <p class="etikettlinje">Alle ukene: <a href="{{ lok.xlsx_filnavn }}">Excel (.xlsx)</a>
+        funnet noe» er et svar, og 404 er det ikke.
+
+        ANKERET `#lusetall-uke` STÅR HER når tabellen ikke vises (16c,
+        tillegg 8), så en lenke til den fortsatt lander ved ukene. #}
+    <p class="etikettlinje"{% if not lok.lus_med_tall %} id="lusetall-uke"{% endif %}>Kildens verdier for alle ukene:
+      <a href="{{ lok.xlsx_filnavn }}">Excel (.xlsx)</a>
       · <a href="{{ lok.zip_filnavn }}">Data (.zip)</a></p>
     {% endif %}
 
@@ -861,18 +865,21 @@
        TABELLEN STÅR UTENFOR `{% raw %}{% if lok.lusegraf %}{% endraw %}`, og det er en retting:
        første utkast la den inni, og følgen var at en lokalitet uten
        tegnbar graf mistet TALLENE også. Grafen er en tegning av
-       tabellen — ikke omvendt, og ikke en forutsetning for den. #}
+       tabellen — ikke omvendt, og ikke en forutsetning for den.
+
+       IKKE FOR EN LOKALITET UTEN ETT ENESTE LUSETALL (16c, tillegg 8).
+       Dirdal (10131) står hos BarentsWatch i alle 774 ukene uten ett
+       tall, og tabellen var 52 rader med «–» og flagg kilden sender om
+       et anlegg den ikke teller lus på. Kildens verdier står i
+       nedlastingene, og linja over lenker dit. Vilkåret er
+       `lus_med_tall`, ikke grafen. #}
+    {% if lok.lus_med_tall %}
     <details class="tallboks">
-      <summary>
-        {%- if lok.lus %}Tabell, siste {{ antall(lok.lus|length, "uke", "uker") }}
-        {%- else %}Tabellen, med hode og null rader{% endif %}</summary>
-      <p class="tabelltittel" id="lusetall-uke-tittel">{% if lok.lus_uker %}
+      <summary>Tabell, siste {{ antall(lok.lus|length, "uke", "uker") }}</summary>
+      <p class="tabelltittel" id="lusetall-uke-tittel">
           Voksne hunnlus per fisk, de siste {{ lok.lus|length }} av
           {{ antall(lok.lus_uker, "uka", "ukene") }} vi har.
-          <span class="herkomst">{{ "lusetall"|kildekort }}</span>
-          {% else %}
-          Ingen lusetall for denne lokaliteten.
-          {% endif %}</p>
+          <span class="herkomst">{{ "lusetall"|kildekort }}</span></p>
       <div class="tabellramme" role="region"
            aria-labelledby="lusetall-uke-tittel" tabindex="0">
       <table id="lusetall-uke" aria-labelledby="lusetall-uke-tittel">
@@ -926,6 +933,7 @@
       {% endif %}
       {% endif %}
     </details>
+    {% endif %}
   </section>
 
 {# ---------------------------------------------------------------- 5
