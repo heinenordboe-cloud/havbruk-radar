@@ -636,6 +636,15 @@ def test_den_korte_grafen_har_tomrom_for_uker_uten_tall_og_for_hull():
     # 104 uker i vinduet: 2 mangler hos kilden, 3 brakklagte uten tall.
     assert (g["uker"], g["mangler"], g["uten_tall"], g["uker_med_tall"]) == (102, 2, 3, 99)
     assert len(g["soyler"]) == 99
+    assert (g["hull_forklart"], g["hull_utenfor"], g["hull_uforklart"]) == (3, 0, 0)
+
+
+def test_den_korte_grafen_teller_uker_utenfor_tellingen_for_seg():
+    """Tidsaksens «utenfor» er ikke brakklegging (16c, tillegg 6)."""
+    rader = _uker(_med_tall(90), (4, "utenfor"), (3, "brakk"), _med_tall(7))
+    g = nettsted.kortgraf(rader, _data(rader))
+    assert (g["uten_tall"], g["hull_forklart"], g["hull_utenfor"],
+            g["hull_uforklart"]) == (7, 3, 4, 0)
 
 
 def test_uten_ett_tall_i_vinduet_er_det_ingen_kort_graf():
@@ -1034,3 +1043,36 @@ def test_uker_i_drift_paa_siden_er_lopet_i_tidsaksen(stripelaget, per_lokalitet)
         brakk += siste == "brakk"
     assert not feil, f"{len(feil)} funn: {feil[:5]}"
     assert drift > 300 and brakk > 200 and uten > 500, (drift, brakk, uten)
+
+
+UTEN_TALL = re.compile(r'<dt>Uten tall</dt><dd>([^<]*)(?:<span class="fakta-etikett">([^<]*)</span>)?')
+HULLORD = re.compile(r"([\d ]+) (brakklagt|utenfor lusetellingen|uforklart)")
+
+
+@trenger_bygg
+def test_uten_tall_under_grafen_er_tidsaksens_brakk_og_utenfor(per_lokalitet):
+    """16c, tillegg 6: «Uten tall» under grafen sier «brakklagt» om ukene
+    tidsaksen fører som brakk, og «utenfor lusetellingen» om ukene den
+    fører utenfor. Hver side med graf, og delene summerer til tallet.
+
+    MÅLT 26.11.2026 på et delbygg av 40a679a: «N brakklagt» på 1 000 sider,
+    og på 51 av dem var noen av ukene utenfor tellingen (12 på alle).
+    """
+    feil, sider, med_utenfor = [], 0, 0
+    for fil in _lokalitetssider():
+        loknr = fil.parent.name
+        m = UTEN_TALL.search(" ".join(fil.read_text(encoding="utf-8").split()))
+        if not m:
+            continue
+        sider += 1
+        i_alt = int(re.sub(r"\D", "", m.group(1)))
+        vist = {hva: int(re.sub(r"\D", "", n)) for n, hva in HULLORD.findall(m.group(2) or "")}
+        uten = [r for r in per_lokalitet.get(loknr, []) if r["lus__voksne_hunnlus"] is None]
+        ventet = {"brakklagt": sum(r["stripe__grunn"] == "brakk" for r in uten),
+                  "utenfor lusetellingen": sum(r["stripe__grunn"] == "utenfor" for r in uten)}
+        if any(vist.get(hva, 0) != n for hva, n in ventet.items()) \
+                or sum(vist.values()) != i_alt:
+            feil.append((loknr, i_alt, vist, ventet))
+        med_utenfor += bool(vist.get("utenfor lusetellingen"))
+    assert not feil, f"{len(feil)} av {sider} sider: {feil[:4]}"
+    assert sider > 900 and med_utenfor > 10, (sider, med_utenfor)

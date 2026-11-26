@@ -895,11 +895,17 @@
         <span class="fakta-etikett"><time datetime="{{ g.fra }}">{{ g.fra[:4] }}</time>–<time datetime="{{ g.til }}">{{ g.til[:4] }}</time></span></dd></div>
       <div><dt>Målt null</dt><dd>{{ tall(g.nuller) }}</dd></div>
       {% if g.uten_tall %}
+      {#- HVA SOM FORKLARER UKENE UTEN TALL. «Brakklagt» bare der
+          BarentsWatch teller lus: utenfor tellingen er ordet ingen påstand
+          om fisken (16c, tillegg 6; `nettsted._utenfor_tellingen()`). #}
       <div><dt>Uten tall</dt><dd>{{ tall(g.uten_tall) }}
-        {%- if g.hull_forklart or g.hull_uforklart %}
-        <span class="fakta-etikett">{% if g.hull_forklart %}{{ tall(g.hull_forklart) }} brakklagt{% endif %}
-          {%- if g.hull_forklart and g.hull_uforklart %}, {% endif %}
-          {%- if g.hull_uforklart %}{{ tall(g.hull_uforklart) }} uforklart{% endif %}</span>
+        {%- if g.hull_forklart or g.hull_utenfor or g.hull_uforklart %}
+        <span class="fakta-etikett">
+          {%- for n, hva in [(g.hull_forklart, "brakklagt"),
+                             (g.hull_utenfor, "utenfor lusetellingen"),
+                             (g.hull_uforklart, "uforklart")] if n -%}
+          {{ tall(n) }} {{ hva }}{% if not loop.last %}, {% endif %}
+          {%- endfor %}</span>
         {%- endif %}</dd></div>
       {% endif %}
       {% if g.mangler %}

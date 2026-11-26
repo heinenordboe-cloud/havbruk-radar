@@ -4838,9 +4838,21 @@ def lusegraf(serie: list[dict], akse: tuple[str, int] | None = None, *,
         aar = aar[::hver]
 
     uten_tall = sum(1 for v_ in verdier if v_ is None)
-    brakk = sum(1 for rad in serie if str(rad.get("brakklagt")) == "True")
-    brakk_uten_tall = sum(1 for rad, v_ in zip(serie, verdier)
-                          if v_ is None and str(rad.get("brakklagt")) == "True")
+    # HVA FORKLARER EN UKE UTEN TALL. Utenfor lusetellingen FØRST: der skal
+    # anlegget ikke rapportere lus, og «brakklagt» er ingen påstand om
+    # fisken (`i_luseunivers()`). Så brakklegging, innenfor tellingen.
+    #
+    # MÅLT 26.11.2026: «N brakklagt» sto under grafen på 1 000 sider. På 51
+    # av dem var noen av ukene utenfor tellingen (12 303 av 290 928 uker),
+    # og på 12 var alle det: «771 brakklagt» om et anlegg på land, rett
+    # ved «Lusetellingen gjelder ikke anlegget i 774 av 774 uker».
+    utenfor = [_utenfor_tellingen(rad) for rad in serie]
+    hull_utenfor = sum(1 for u_, v_ in zip(utenfor, verdier) if v_ is None and u_)
+    brakk = sum(1 for rad, u_ in zip(serie, utenfor)
+                if not u_ and str(rad.get("brakklagt")) == "True")
+    brakk_uten_tall = sum(1 for rad, u_, v_ in zip(serie, utenfor, verdier)
+                          if v_ is None and not u_
+                          and str(rad.get("brakklagt")) == "True")
     return {
         "bredde": bredde, "hoyde": hoyde,
         "plott_x": v, "plott_y": o,
@@ -4870,12 +4882,25 @@ def lusegraf(serie: list[dict], akse: tuple[str, int] | None = None, *,
         "uker_med_tall": n - uten_tall,
         "uten_tall": uten_tall,
         "brakklagt": brakk,
+        "hull_utenfor": hull_utenfor,
         "hull_forklart": brakk_uten_tall,
-        "hull_uforklart": uten_tall - brakk_uten_tall,
+        "hull_uforklart": uten_tall - hull_utenfor - brakk_uten_tall,
         "nuller": sum(1 for v_ in verdier if v_ == 0),
         "fra": serie[0].get("dato", ""),
         "til": serie[-1].get("dato", ""),
     }
+
+
+def _utenfor_tellingen(rad: dict) -> bool:
+    """Er uka utenfor lusetellingen?
+
+    En rad fra tidsaksen sier det selv (`utenfor`, av `stripe__grunn`). En
+    rad fra `_lusserie()` bærer kildens tre flagg, og `i_luseunivers()`
+    svarer. Tidsaksen bruker de samme flaggene (`tidsakse._stripe()`).
+    """
+    if "utenfor" in rad:
+        return bool(rad["utenfor"])
+    return not i_luseunivers(rad)
 
 
 def _over_grensen(lus: str, grense: str) -> bool | None:
@@ -5537,7 +5562,8 @@ def kortgraf(rader, data: Stripedata | None) -> dict | None:
     serie = [{"dato": u["mandag"],
               "voksne_hunnlus": u.get("lus__voksne_hunnlus") or "",
               "lusegrense": u.get("sjo__lusegrense") or "",
-              "brakklagt": str(u.get("stripe__grunn") == "brakk")}
+              "brakklagt": str(u.get("stripe__grunn") == "brakk"),
+              "utenfor": u.get("stripe__grunn") == "utenfor"}
              for u in uker
              if start <= u["mandag"] <= data.siste_uke
              and u.get("stripe__grunn_ukjent") not in uten_rad]
