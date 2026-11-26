@@ -56,6 +56,7 @@ import hashlib
 import os
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -257,8 +258,26 @@ class Kjoringslogg:
         `forkastningsgrunn`, slik at loggen skiller «vi valgte bort denne»
         fra «den fantes ikke».
         """
+        return list(self.stroem(kilde, fra, til, versjonsvalg, behold,
+                                forkastningsgrunn))
+
+    def stroem(self, kilde: str, fra: str, til: str,
+               versjonsvalg: str | int = GJELDENDE,
+               behold=None, forkastningsgrunn: str = ""
+               ) -> Iterator[tuple[str, pl.DataFrame]]:
+        """Som `les()`, men ÉN ramme om gangen.
+
+        Samme valg, samme føring og samme rekkefølge: `les()` er lista av
+        denne. Forskjellen er minnet. `les()` holder hver ramme til den
+        returnerer, og for 774 lusetallsuker er det MÅLT 26.11.2026 over
+        6 GB (`tidsakse.bygg()`: 6,35 GB i `ru_maxrss`). En leser som gjør
+        hver ramme om til noe mindre før den tar den neste, slipper det.
+        Byggingen av nettstedet er den leseren (`tidsakse.stripelag()`).
+
+        Lesingen føres idet ramma leveres, så `siste_lesing` er den som
+        hører til ramma kalleren nettopp fikk.
+        """
         self._sett_versjonsvalg(kilde, versjonsvalg)
-        ut: list[tuple[str, pl.DataFrame]] = []
 
         for dato in snapshot.datoer(kilde):
             if not (fra <= dato <= til):
@@ -272,7 +291,7 @@ class Kjoringslogg:
             if versjonsvalg == ALLE:
                 for nr, ramme in versjonene:
                     self._foer(kilde, dato, nr, ramme)
-                    ut.append((dato, ramme))
+                    yield dato, ramme
                 continue
             valgt = self._velg(versjonene, versjonsvalg)
             if valgt is None:
@@ -284,9 +303,7 @@ class Kjoringslogg:
 
             nr, ramme = valgt
             self._foer(kilde, dato, nr, ramme)
-            ut.append((dato, ramme))
-
-        return ut
+            yield dato, ramme
 
     def _foer(self, kilde: str, dato: str, nr: int, ramme: pl.DataFrame) -> None:
         """Én lest fil inn i loggen. Ett sted, brukt av alle versjonsvalg."""
@@ -313,6 +330,15 @@ class Kjoringslogg:
         som spør.
         """
         return tuple(self._lesinger)
+
+    @property
+    def siste_lesing(self) -> Lesing | None:
+        """Lesingen som hører til den siste ramma `stroem()` leverte.
+
+        `lesinger` kopierer hele lista, og en strøm over 774 uker som slo
+        opp løpenummeret der for hver ramme, ville kopiert den 774 ganger.
+        """
+        return self._lesinger[-1] if self._lesinger else None
 
     def les_dato(self, kilde: str, dato: str,
                  versjonsvalg: str | int = GJELDENDE) -> pl.DataFrame | None:

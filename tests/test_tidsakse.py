@@ -172,6 +172,53 @@ def test_kjent_til_tar_bare_det_vi_hadde(tom):
     assert t["mandag"].max() == UKER[1]
 
 
+def _stripa_i(tabell: pl.DataFrame) -> pl.DataFrame:
+    """Radene i tidsaksen der stripa har en verdi, med stripelagets kolonner."""
+    return (tabell.filter(pl.col("stripe__grunn").is_not_null())
+            .select(list(tidsakse.STRIPEKOLONNER)))
+
+
+def _stripelag(ut: Path, **kw) -> tidsakse.Stripelag:
+    return tidsakse.stripelag(
+        logg=kjoringslogg.Kjoringslogg("stripe", ut / "stripe.kjoring.log"), **kw)
+
+
+def test_stripelaget_er_tidsaksens_egne_celler_syntetisk(tom):
+    """Stripa alene (`stripelag()`, som nettstedet bygger av) er radene i
+    den fulle tidsaksen, celle for celle — også hullet i uke 2."""
+    _tre_uker()
+    full = _stripa_i(_bygg(tom / "ut").tabell)
+    lag = _stripelag(tom / "ut")
+    assert full.height == 6 and lag.tabell.equals(full)
+    assert lag.siste_uke == UKER[2]
+    assert dict(lag.tabell.filter(pl.col("lokalitet") == "10001")
+                .select("mandag", "stripe__grunn").rows()) == {
+        UKER[0]: "fisk", UKER[1]: "ukjent", UKER[2]: "brakk"}
+    # Bare de spurte lokalitetene, med de samme cellene.
+    en = _stripelag(tom / "en", lokaliteter=["10002", "99999"])
+    assert en.tabell.equals(full.filter(pl.col("lokalitet") == "10002"))
+
+
+def test_stripelaget_uten_lusetall_er_tomt(tom):
+    """Ingen lusetall, ingen stripe: en tom ramme med kolonnene, ikke en feil."""
+    lag = _stripelag(tom / "ut")
+    assert lag.tabell.is_empty()
+    assert lag.tabell.columns == list(tidsakse.STRIPEKOLONNER)
+    assert (lag.siste_uke, lag.behandling, lag.sykdom_fra) == ("", None, "")
+
+
+def test_strommen_velger_samme_versjon_som_lista(tom):
+    """`les()` er lista av `les_stroem()`: en hel versjon foran en
+    ufullstendig, og ingenting hentet etter `kjent_til`."""
+    _tre_uker()
+    logg = kjoringslogg.Kjoringslogg("a", tom / "a.log")
+    liste = tidsakse.les(logg, "lusetall", "2012-01-16T11:00:00+00:00")
+    strom = list(tidsakse.les_stroem(kjoringslogg.Kjoringslogg("b", tom / "b.log"),
+                                     "lusetall", "2012-01-16T11:00:00+00:00"))
+    assert [(s.dato, s.nr) for s in liste] == [(s.dato, s.nr) for s in strom] == [
+        (UKER[0], 1), (UKER[1], 1)]
+
+
 # ------------------------------------------------------- mot datarepoet
 
 
@@ -425,6 +472,30 @@ def test_samme_input_gir_samme_sha256(ekte, tmp_path):
     assert andre == summer
     for navn, sha in summer.items():
         assert hashlib.sha256((tmp_path / navn).read_bytes()).hexdigest() == sha
+
+
+@trenger_data
+def test_stripelaget_er_tidsaksens_egne_celler(ekte, tmp_path):
+    """`stripelag()` leser ett snapshot om gangen og bare tre kilder, og gir
+    likevel NØYAKTIG radene i `bygg().tabell` der stripa har en verdi.
+
+    MÅLT 26.11.2026: 1 346 181 rader, alle like, 12,7 s og 1,9 GB mot
+    19,7 s og 6,35 GB for hele aksen. Nettstedet bygges av stripelaget;
+    spriker de to, tegner sidene noe annet enn tidsaksen sier.
+    """
+    full = _stripa_i(ekte[0].tabell)
+    lag = _stripelag(tmp_path)
+    assert full.height > 1_300_000
+    assert lag.tabell.equals(full)
+    assert lag.siste_uke == full["mandag"].max()
+    assert lag.behandling == ("2012-01-02", "2023-12-25")
+    assert (lag.sykdom_fra, lag.sykdom_hentet) == (tidsakse.SYKDOM_FRA, "2026-11-04")
+    # Med en avgrensning: de samme cellene for dem som er spurt, og reglene
+    # regnet av alle (behandlingsflagget lever når ÉN lokalitet har det).
+    noen = ["10041", "10204", "10300"]
+    del_ = _stripelag(tmp_path / "noen", lokaliteter=noen)
+    assert del_.tabell.equals(full.filter(pl.col("lokalitet").is_in(noen)))
+    assert del_.behandling == lag.behandling
 
 
 @trenger_data

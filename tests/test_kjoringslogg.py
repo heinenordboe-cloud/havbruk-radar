@@ -380,3 +380,32 @@ def test_lesinger_folger_rammene_ramme_for_ramme(isolert, tmp_path):
     assert [r["value"][0] for _, r in lest] == ["90", "100"]
     assert [x.versjon for x in nye] == [2, 1]
     assert all(x.observed_at == d for x, (d, _) in zip(nye, lest))
+
+
+def test_stroemmen_gir_det_samme_som_les_ramme_for_ramme(isolert, tmp_path):
+    """`stroem()` er `les()` én ramme om gangen: samme rammer, samme
+    rekkefølge og samme føring i loggen, og `siste_lesing` er lesingen
+    som hører til ramma kalleren nettopp fikk.
+
+    Byggingen av nettstedet leser 774 lusetallsuker gjennom strømmen
+    (`tidsakse.stripelag()`), fordi `les()` holder alle rammene til den
+    returnerer.
+    """
+    _wayback_oppsettet(tmp_path)
+    _skriv("2017-11-30", 80, fetched_at="2026-08-25T21:51:20+00:00")
+    a = kjoringslogg.Kjoringslogg("proeve", tmp_path / "a.log")
+    b = kjoringslogg.Kjoringslogg("proeve", tmp_path / "b.log")
+    lest = a.les("biomasse", "2017-01-01", "2018-01-01",
+                 versjonsvalg=kjoringslogg.ALLE)
+    assert b.siste_lesing is None
+
+    sett = []
+    for dato, ramme in b.stroem("biomasse", "2017-01-01", "2018-01-01",
+                                versjonsvalg=kjoringslogg.ALLE):
+        siste = b.siste_lesing
+        assert siste.observed_at == dato and siste.n_rader == ramme.height
+        sett.append((dato, ramme["value"][0], siste.versjon))
+
+    assert [(d, r["value"][0]) for d, r in lest] == [(d, v) for d, v, _ in sett]
+    assert [x.versjon for x in a.lesinger] == [nr for _, _, nr in sett] == [2, 1, 1]
+    assert _uten_tidspunkt(a.linjer()) == _uten_tidspunkt(b.linjer())

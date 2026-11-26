@@ -82,6 +82,7 @@ import hashlib
 import json
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -268,34 +269,60 @@ def les(logg: kjoringslogg.Kjoringslogg, kilde: str,
     tidsaksen kan bygges som den ville sett ut på et tidspunkt — det er
     spørsmålet M25s look-ahead handlet om.
     """
+    return list(les_stroem(logg, kilde, kjent_til, alle))
+
+
+def les_stroem(logg: kjoringslogg.Kjoringslogg, kilde: str,
+               kjent_til: str | None, alle: bool = False) -> Iterator[Snap]:
+    """Som `les()`, men ett snapshot om gangen, eldste dato først.
+
+    `les()` er lista av denne: ett valg av gjeldende versjon, ikke to.
+    Strømmen finnes for minnet. Hver lusetallsuke er en lang ramme, og
+    774 av dem samtidig er MÅLT 26.11.2026 over 6 GB (`ru_maxrss` 6,35 GB
+    for `bygg()`). `bred()` gjør hver ramme smal før den tar den neste, så
+    en leser som bare trenger den brede ramma — `stripelag()`, som
+    nettstedet bygger av — holder ett snapshot om gangen.
+    """
     grense = _tid(kjent_til)
-    foer = len(logg.lesinger)
-    lest = logg.les(kilde, "0001-01-01", "9999-12-31",
-                    versjonsvalg=kjoringslogg.ALLE)
-    nye = logg.lesinger[foer:]
-    if len(nye) != len(lest):
-        raise RuntimeError(f"{kilde}: loggen og lesingen er ulike lange")
-    per: dict[str, list[tuple[int, pl.DataFrame]]] = defaultdict(list)
-    for (dato, ramme), lesing in zip(lest, nye):
+    dato_naa: str | None = None
+    versjoner: list[tuple[int, pl.DataFrame]] = []
+
+    def gjeldende() -> Iterator[Snap]:
+        if not versjoner:
+            return
+        if alle:
+            # Eldst utgitt først, som `snapshot.versjoner()` leverer dem.
+            yield from (Snap(kilde, dato_naa, nr, ramme) for nr, ramme in versjoner)
+            return
+        hele = [v for v in versjoner if not snapshot.ufullstendig_i(v[1])]
+        nr, ramme = (hele or versjoner)[-1]
+        yield Snap(kilde, dato_naa, nr, ramme)
+
+    for dato, ramme in logg.stroem(kilde, "0001-01-01", "9999-12-31",
+                                   versjonsvalg=kjoringslogg.ALLE):
+        lesing = logg.siste_lesing
+        if lesing is None or lesing.observed_at != dato:
+            raise RuntimeError(f"{kilde}: loggen og lesingen følger ikke hverandre")
+        if dato != dato_naa:
+            yield from gjeldende()
+            dato_naa, versjoner = dato, []
         hentet = _tid(snapshot.fetched_at_i(ramme))
         if grense is not None and (hentet is None or hentet > grense):
             continue
-        per[dato].append((lesing.versjon, ramme))
-    ut = []
-    for dato in sorted(per):
-        versjoner = per[dato]
-        if alle:
-            # Eldst utgitt først, som `snapshot.versjoner()` leverer dem.
-            ut += [Snap(kilde, dato, nr, ramme) for nr, ramme in versjoner]
-            continue
-        hele = [v for v in versjoner if not snapshot.ufullstendig_i(v[1])]
-        nr, ramme = (hele or versjoner)[-1]
-        ut.append(Snap(kilde, dato, nr, ramme))
-    return ut
+        versjoner.append((lesing.versjon, ramme))
+    yield from gjeldende()
 
 
-def bred(snaps: list[Snap], felter: tuple[str, ...]) -> pl.DataFrame:
-    """Snapshotene som én bred ramme: entity_id, dato, fil, fetched_at, felt…"""
+def bred(snaps: Iterable[Snap], felter: tuple[str, ...]) -> pl.DataFrame:
+    """Snapshotene som én bred ramme: entity_id, dato, fil, fetched_at, felt…
+
+    Hvert snapshot gjøres bredt for seg og legges under det forrige. Til
+    26.11.2026 ble alle lagt etter hverandre i lang form og snudd i ett:
+    for lusetall er det 12 millioner rader som måtte stå samtidig. Radene
+    og rekkefølgen er de samme (hver rad hører til ett snapshot, og
+    snapshotene står i den rekkefølgen de kom), og
+    `test_samme_input_gir_samme_sha256` holder filene like.
+    """
     skjema = {"entity_id": pl.Utf8, "dato": pl.Utf8, "fil": pl.Utf8,
               "fetched_at": pl.Utf8, **{f: pl.Utf8 for f in felter}}
     deler = []
@@ -312,14 +339,15 @@ def bred(snaps: list[Snap], felter: tuple[str, ...]) -> pl.DataFrame:
         dobbel = r.group_by("entity_id", "field").len().filter(pl.col("len") > 1)
         if not dobbel.is_empty():
             raise ValueError(f"{s.kilde}/{s.fil}: ulike verdier i samme felt for én entitet")
-        deler.append(r.with_columns(pl.lit(s.dato).alias("dato"),
-                                    pl.lit(s.fil).alias("fil"),
-                                    pl.lit(s.hentet).alias("fetched_at")))
+        deler.append(
+            r.pivot(on="field", index="entity_id", values="value",
+                    aggregate_function="first")
+            .with_columns(pl.lit(s.dato).alias("dato"),
+                          pl.lit(s.fil).alias("fil"),
+                          pl.lit(s.hentet).alias("fetched_at")))
     if not deler:
         return pl.DataFrame(schema=skjema)
-    lang = pl.concat(deler)
-    ut = lang.pivot(on="field", index=["entity_id", "dato", "fil", "fetched_at"],
-                    values="value", aggregate_function="first")
+    ut = pl.concat(deler, how="diagonal")
     for f in felter:
         if f not in ut.columns:
             ut = ut.with_columns(pl.lit(None, dtype=pl.Utf8).alias(f))
@@ -533,6 +561,54 @@ class Resultat:
     logg: kjoringslogg.Kjoringslogg
 
 
+# DET `bygg()` OG `stripelag()` DELER. Tre ledd som begge trenger, skrevet
+# én gang: to veier til de samme cellene med hver sin kopi av regelen er
+# formen F6 og F7 hadde.
+
+
+def _sykdom_uker(kjent_til: str | None, logg: kjoringslogg.Kjoringslogg
+                 ) -> tuple[list[Tilfelle], dict, pl.DataFrame]:
+    """Mattilsynets tilfeller, kroppens metadata og status per uke. Tomt
+    når kroppen ikke finnes i arkivet eller ikke var hentet ennå."""
+    sykdom = les_sykdom(kjent_til)
+    if sykdom is None:
+        logg.valg("sykdom.kropp", "ikke i arkivet, eller ikke hentet før kjent_til")
+        return [], {}, sykdom_per_uke([], {"hentedag": SYKDOM_FRA})
+    tilfeller, smeta = sykdom
+    logg.fil("sykdom", paths.ARKIV_DIR / SYKDOM_KROPP)
+    logg.valg("sykdom.kropp", f"{smeta['fil']} {smeta['sha256']} hentet {smeta['hentet']}")
+    logg.valg("sykdom.fra", SYKDOM_FRA)
+    return tilfeller, smeta, sykdom_per_uke(tilfeller, smeta)
+
+
+def _levende_lus(lus: pl.DataFrame, maks: int, dodt_fra: dict[str, str]
+                 ) -> tuple[pl.DataFrame, list[str]]:
+    """(lusetallene med de døde ukene tomme, B-perioden).
+
+    B-perioden er ukene der begge behandlingsflaggene lever (R8)."""
+    lev = {f: levende_uker(lus, f, maks, dodt_fra) for f in LUSFELT
+           if f in BEHANDLINGSFLAGG or f == "har_rensefisk"}
+    lus_lev = lus.with_columns(*[
+        pl.when(pl.col("mandag").is_in(sorted(lev[f]))).then(pl.col(f)).otherwise(None).alias(f)
+        for f in lev])
+    return lus_lev, sorted(set.intersection(*(lev[f] for f in BEHANDLINGSFLAGG)))
+
+
+def _sykdomslag(syk: pl.DataFrame, lus: pl.DataFrame, akva: pl.DataFrame
+                ) -> pl.DataFrame:
+    """Sykdomslaget: sakene, og «ingen aktiv sak» der et register har
+    lokaliteten den uka."""
+    reg_uke = (pl.concat([lus.select("entity_id", "mandag"),
+                          akva.select("entity_id", "mandag")]).unique()
+               .rename({"entity_id": "lokalitet"}))
+    return _sykdom_alle(syk, reg_uke).select(
+        "lokalitet", "mandag",
+        pl.lit("mattilsynet").alias(kolonne("sykdom", "kilde")),
+        pl.coalesce("ila_gjelder", "pd_gjelder").alias(kolonne("sykdom", "gjelder")),
+        *[pl.col(f).alias(kolonne("sykdom", f))
+          for f in ("ila", "ila_gjelder", "pd", "pd_gjelder", "per_hentedato")])
+
+
 def bygg(kjent_til: str | None = None,
          logg: kjoringslogg.Kjoringslogg | None = None) -> Resultat:
     """Hele tidsaksen. Ren funksjon av snapshotene og de to kroppene."""
@@ -569,17 +645,7 @@ def bygg(kjent_til: str | None = None,
     lus_uker = sorted(lus["mandag"].unique().to_list())
 
     # ------------------------------------------------------------ sykdom
-    sykdom = les_sykdom(kjent_til)
-    if sykdom is not None:
-        tilfeller, smeta = sykdom
-        logg.fil("sykdom", paths.ARKIV_DIR / SYKDOM_KROPP)
-        logg.valg("sykdom.kropp", f"{smeta['fil']} {smeta['sha256']} hentet {smeta['hentet']}")
-        logg.valg("sykdom.fra", SYKDOM_FRA)
-        syk = sykdom_per_uke(tilfeller, smeta)
-    else:
-        tilfeller, smeta = [], {}
-        logg.valg("sykdom.kropp", "ikke i arkivet, eller ikke hentet før kjent_til")
-        syk = sykdom_per_uke([], {"hentedag": SYKDOM_FRA})
+    tilfeller, smeta, syk = _sykdom_uker(kjent_til, logg)
 
     # ------------------------------------------------------- biomasselag
     # Én påstand per (lokalitet, månedsslutt): den siste snapshoten som
@@ -679,28 +745,14 @@ def bygg(kjent_til: str | None = None,
                            BIOFELT))
 
     # ---------------------------------------------------------- lus og sjø
-    lev = {f: levende_uker(lus, f, maks, dodt_fra) for f in LUSFELT
-           if f in BEHANDLINGSFLAGG or f == "har_rensefisk"}
-    lus_lev = lus.with_columns(*[
-        pl.when(pl.col("mandag").is_in(sorted(lev[f]))).then(pl.col(f)).otherwise(None).alias(f)
-        for f in lev])
+    lus_lev, b_periode = _levende_lus(lus, maks, dodt_fra)
     deler.append(lag_ramme("lus", lus_lev, "lusetall", pl.col("mandag"), LUSFELT))
     deler.append(lag_ramme("sjo", sjo, "sjotemperatur", pl.col("mandag"), SJOFELT))
-    b_periode = sorted(set.intersection(*(lev[f] for f in BEHANDLINGSFLAGG)))
     logg.valg("behandling.periode", f"{b_periode[0]} .. {b_periode[-1]} ({len(b_periode)} uker)"
               if b_periode else "(ingen)")
 
     # -------------------------------------------------------------- sykdom
-    reg_uke = (pl.concat([lus.select("entity_id", "mandag"),
-                          akva.select("entity_id", "mandag")]).unique()
-               .rename({"entity_id": "lokalitet"}))
-    sykdom_alle = _sykdom_alle(syk, reg_uke)
-    deler.append(sykdom_alle.select(
-        "lokalitet", "mandag",
-        pl.lit("mattilsynet").alias(kolonne("sykdom", "kilde")),
-        pl.coalesce("ila_gjelder", "pd_gjelder").alias(kolonne("sykdom", "gjelder")),
-        *[pl.col(f).alias(kolonne("sykdom", f))
-          for f in ("ila", "ila_gjelder", "pd", "pd_gjelder", "per_hentedato")]))
+    deler.append(_sykdomslag(syk, lus, akva))
 
     # --------------------------------------------------------- unntaksvekst
     unv_l = (unv.filter(pl.col("lokalitet_nr").is_not_null())
@@ -754,6 +806,116 @@ def bygg(kjent_til: str | None = None,
     logg.valg("hendelser", hendelser.height)
     logg.valg("konflikter", konflikter.height)
     return Resultat(tabell, hendelser, konflikter, logg)
+
+
+# ------------------------------------------------------------ stripa alene
+#
+# SYKLUSSTRIPA PÅ LOKALITETSSIDEN (økt 16c) er et spørsmål mot tidsaksen,
+# men nettstedet kan ikke bygge hele aksen for å stille det. MÅLT
+# 26.11.2026: `bygg()` holder alle snapshotene i minnet og topper på
+# 6,35 GB (`ru_maxrss`), og nettstedet bygges i datarepoets Actions, på en
+# maskin vi ikke har målt minnet på. `stripelag()` regner de samme cellene
+# av de samme byggeklossene (`bred`, `per_uke`, `_levende_lus`,
+# `_sykdomslag`, `_stripe`), men leser ett snapshot om gangen og bare de
+# tre kildene stripa hviler på.
+#
+# AT DE TO ER LIKE, er en prøve og ikke et løfte:
+# `test_stripelaget_er_tidsaksens_egne_celler` holder hver rad og hver
+# kolonne mot `bygg().tabell`.
+
+# Kolonnene stripa leses med. Stripas fem, og det nettstedet trenger ved
+# siden av: lusetallet og grensa for grafen, og Mattilsynets status for
+# ordet i sykdomsfeltet (R5 T6: ordet er statusen feltet bærer).
+STRIPEKOLONNER = ("lokalitet", "mandag",
+                  "stripe__grunn", "stripe__grunn_ukjent", "stripe__lus",
+                  "stripe__behandling", "stripe__sykdom",
+                  "lus__voksne_hunnlus", "sjo__lusegrense",
+                  "sykdom__ila", "sykdom__pd")
+
+# Lokaliteter per bolk i `stripelag()`. 250 × 774 uker er 190 000 rader.
+STRIPEBOLK = 250
+
+
+@dataclass(frozen=True)
+class Stripelag:
+    """Stripa for alle lokalitetene, og det som gjelder hele laget.
+
+    tabell         radene i tidsaksen der stripa har en verdi (innenfor
+                   lokalitetens spenn), `STRIPEKOLONNER`, én rad per uke
+    siste_uke      mandagen i siste lusetalluke: der stripa slutter
+    behandling     (første, siste) uke behandlingsfeltet lever, eller None
+    sykdom_fra     mandagen sykdomsfeltet begynner, tom uten kropp
+    sykdom_hentet  dagen Mattilsynets kropp ble hentet (Oslo), tom uten
+    """
+    tabell: pl.DataFrame
+    siste_uke: str = ""
+    behandling: tuple[str, str] | None = None
+    sykdom_fra: str = ""
+    sykdom_hentet: str = ""
+
+
+def stripelag(kjent_til: str | None = None,
+              logg: kjoringslogg.Kjoringslogg | None = None,
+              lokaliteter: Iterable[str] | None = None) -> Stripelag:
+    """Stripa alene, uten resten av tidsaksen. Se kommentaren over.
+
+    `lokaliteter` begrenser RADENE til dem som trengs (nettstedet: de
+    som har side). Reglene regnes uansett av alle: et behandlingsflagg
+    lever når én lokalitet i universet har det, ikke én av de spurte.
+    """
+    import nettsted
+
+    logg = logg or kjoringslogg.Kjoringslogg("tidsakse-stripe", UT_DIR / LOGGNAVN)
+    logg.valg("kjent_til", kjent_til or "(ingen grense)")
+    maks = int(config.get("kilder.lusetall.maks_nullstrekk",
+                          feltnormal.STANDARD_MAKS_NULLSTREKK))
+    dodt_fra = paastand.dodt_fra("lusetall")
+
+    # De samme rammene som `bygg()` lager, av de samme feltene: spennet og
+    # «ingen aktiv sak» følger av hvilke lokaliteter som står i dem.
+    akva = per_uke(bred(les_stroem(logg, "akvakultur", kjent_til),
+                        REGISTERFELT + STEDFELT))
+    lus = per_uke(bred(les_stroem(logg, "lusetall", kjent_til), LUSFELT))
+    sjo = per_uke(bred(les_stroem(logg, "sjotemperatur", kjent_til), SJOFELT))
+    _tilfeller, smeta, syk = _sykdom_uker(kjent_til, logg)
+
+    skjema = {k: pl.Utf8 for k in STRIPEKOLONNER}
+    lus_uker = sorted(lus["mandag"].unique().to_list())
+    if not lus_uker:
+        return Stripelag(pl.DataFrame(schema=skjema))
+    ider = set(lus["entity_id"].to_list())
+    if lokaliteter is not None:
+        ider &= set(lokaliteter)
+    ider = sorted(ider, key=_lokkey)
+    uker = pl.DataFrame({"mandag": mandager(AKSE_START, lus_uker[-1])})
+    lus_lev, b_periode = _levende_lus(lus, maks, dodt_fra)
+    lagene = (lag_ramme("lus", lus_lev, "lusetall", pl.col("mandag"), LUSFELT),
+              lag_ramme("sjo", sjo, "sjotemperatur", pl.col("mandag"), SJOFELT),
+              _sykdomslag(syk, lus, akva))
+
+    # EN BOLK LOKALITETER OM GANGEN. Hver rad regnes av sin egen lokalitet
+    # og uke, så oppdelingen endrer ingen celle, bare hvor mye som står i
+    # minnet samtidig. MÅLT 26.11.2026 med alle 2 714 i én ramme: 4,67 GB i
+    # `ru_maxrss`, mot 1,57 GB før rutenettet ble lagt.
+    deler = []
+    for i in range(0, len(ider), STRIPEBOLK):
+        tabell = pl.DataFrame({"lokalitet": ider[i:i + STRIPEBOLK]},
+                              schema={"lokalitet": pl.Utf8}).join(uker, how="cross")
+        for lag in lagene:
+            tabell = tabell.join(lag, on=["lokalitet", "mandag"], how="left")
+        tabell = _stripe(tabell, akva, lus, b_periode, nettsted._over_grensen, lus_uker)
+        deler.append(tabell.filter(pl.col("stripe__grunn").is_not_null())
+                     .select(list(STRIPEKOLONNER)))
+    tabell = pl.concat(deler) if deler else pl.DataFrame(schema=skjema)
+    # Samme rekkefølge som tabellen i `bygg()`: lokalitetsnummer, så uke.
+    tabell = (tabell.with_columns(pl.col("lokalitet").map_elements(
+                  lambda x: _lokkey(x)[1], return_dtype=pl.Int64).alias("_n"))
+              .sort("_n", "lokalitet", "mandag").select(list(STRIPEKOLONNER)))
+    return Stripelag(
+        tabell, siste_uke=lus_uker[-1],
+        behandling=(b_periode[0], b_periode[-1]) if b_periode else None,
+        sykdom_fra=SYKDOM_FRA if smeta else "",
+        sykdom_hentet=smeta.get("hentedag", "") if smeta else "")
 
 
 def ordlyd_2026() -> str:
