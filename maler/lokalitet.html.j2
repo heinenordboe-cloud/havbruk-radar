@@ -689,9 +689,11 @@
          role="img" aria-labelledby="lusegraf-tittel lusegraf-tekst">
       <title id="lusegraf-tittel">Voksne hunnlus per fisk,
         {{ antall(g.uker, "uke", "uker") }}</title>
+      {#- DATOENE ER UKER, og står som uker (16c, tillegg 7): «uke 1, 2012»,
+          ikke mandagen i ISO-form. #}
       <desc id="lusegraf-tekst">Én søyle per uke fra
-        <time datetime="{{ g.fra }}">{{ g.fra }}</time> til
-        <time datetime="{{ g.til }}">{{ g.til }}</time>.
+        <time datetime="{{ g.fra }}">{{ g.fra|uke }}</time> til
+        <time datetime="{{ g.til }}">{{ g.til|uke }}</time>.
         {% if g.mangler %}{{ antall(g.mangler, "uke", "uker") }} der lokaliteten
         ikke står i kildens svar, står som tomrom på sin plass i tiden.{% endif %} Høyeste målte
         verdi er {{ g.maks }}. {{ antall(g.uker_med_tall, "uke", "uker") }} har tall, og i
@@ -902,7 +904,7 @@
           {% for u in lok.lus %}
           <tr data-kilde="lusetall" data-gjelder="{{ u.dato }}" data-nivaa="oppgitt">
             <th scope="row">{{ u.uke }}</th>
-            <td data-felt="dato"><time datetime="{{ u.dato }}">{{ u.dato }}</time></td>
+            <td data-felt="dato"><time datetime="{{ u.dato }}">{{ u.dato|kortdato }}</time></td>
             <td class="tall" data-felt="voksne_hunnlus">{{ u.voksne_hunnlus }}</td>
             <td data-felt="lus_er_rapportert">{{ u.lus_er_rapportert }}</td>
             <td data-felt="har_laksefisk">{{ u.har_laksefisk }}</td>
@@ -917,7 +919,7 @@
       </div>
       {% if lok.lus_uker %}
       <p class="tabellnote">Serien:
-        <time datetime="{{ lok.lus_fra }}">{{ lok.lus_fra }}</time>–<time datetime="{{ lok.lus_til }}">{{ lok.lus_til }}</time>,
+        <time datetime="{{ lok.lus_fra }}">{{ lok.lus_fra|kortdato }}</time>–<time datetime="{{ lok.lus_til }}">{{ lok.lus_til|kortdato }}</time>,
         {{ antall(lok.lus_uker, "uke", "uker") }}.
         {%- if lok.lus_mangler_kort %} Mangler hos kilden: {{ lok.lus_mangler_kort }}.{% endif %}</p>
       <p class="tabellnote"><strong>«–»</strong> betyr at kilden ikke oppgir noe tall, ikke null.</p>
@@ -928,7 +930,7 @@
           nedlastingene har det, står én gang på /om/#lesing-lus. #}
       {% if lok.lus_dode %}
       <p class="tabellnote" data-dode-felt>
-        {%- for d in lok.lus_dode %}{{ d.navn }} fra <time datetime="{{ d.fra }}">{{ d.fra }}</time>{% if not loop.last %} og {% endif %}{% endfor %}:
+        {%- for d in lok.lus_dode %}{{ d.navn }} fra <time datetime="{{ d.fra }}">{{ d.fra|kortdato }}</time>{% if not loop.last %} og {% endif %}{% endfor %}:
         ikke fylt av kilden, vist som «–». <a href="/om/#lesing-lus">(om tallene)</a></p>
       {% endif %}
       {% endif %}

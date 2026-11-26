@@ -498,9 +498,10 @@ def test_datoer_er_time_elementer():
     dato en maskin kan lese — og en leser kan kopiere uten å gjette
     formatet."""
     html = _side()
-    # Lusetabellen står med ISO til syklusstripa (16c); se visningsord,
-    # datoregelen. Ellers er ISO bare i `datetime` (R1a, 26.11.2026).
-    assert '<time datetime="2026-08-10">2026-08-10</time>' in html
+    # ISO står bare i `datetime` (R1a, 26.11.2026), også i lusetabellen
+    # fra 16c: se visningsord, datoregelen.
+    assert '<time datetime="2026-08-10">10.08.2026</time>' in html
+    assert ">2026-08-10<" not in html
     assert '<time datetime="2018-03-13">13.03.2018</time>' in html
 
 
@@ -3836,7 +3837,7 @@ def test_grenselinja_er_kildens_verdi_uke_for_uke():
     assert d.count("H") == 2, "bare knekkpunktene, ikke én bit per uke"
     # Skiftet står ved ukeskiftet mellom uke 2 og 3, og linja slutter
     # ved slutten av uke 4.
-    s3 = next(s for s in g["soyler"] if s["uke"].endswith("uke 04"))
+    s3 = next(s for s in g["soyler"] if s["uke"].startswith("uke 4,"))
     assert f"H{s3['x']} V" in d
     assert g["grense"]["verdier"] == "0,5 og 0,2"
     assert g["grense"]["uten"] == 0

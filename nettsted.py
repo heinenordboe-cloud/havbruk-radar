@@ -1885,7 +1885,10 @@ def til_visning(rader: list[dict]) -> list[dict]:
                 vist[felt] = INGEN_VERDI
             else:
                 vist[felt] = JANEI.get(verdi, verdi)
-        vist["uke"] = f"{rad['iso_aar']} uke {rad['iso_uke']}"
+        # «uke 43, 2026», som overalt ellers på siden (`visningsord.uke`).
+        # Til 26.11.2026 «2026 uke 43», en tredje ukeform ved siden av
+        # periodene og tilstanden (16c, tillegg 7).
+        vist["uke"] = visningsord.uke(rad["dato"])
         ut.append(vist)
     return ut
 
@@ -4725,7 +4728,7 @@ def lusegraf(serie: list[dict]) -> dict | None:
     gulv = 1.2
     soyler = [{"x": x(plass[i]), "y": round(min(y(verdi), bunn - gulv), 1),
                "h": round(max(bunn - y(verdi), gulv), 1),
-               "uke": f"{serie[i]['iso_aar']} uke {serie[i]['iso_uke']}",
+               "uke": visningsord.uke(serie[i]["dato"]),
                "verdi": visningsord.tall(verdi),
                "over": _over_grensen(serie[i].get("voksne_hunnlus") or "",
                                      serie[i].get("lusegrense") or "") is True}

@@ -12,9 +12,13 @@ tekst får `kortdato()` eller `dato()` (visningsord, datoregelen).
 MÅLT 25.11.2026 på bygget av 32cfa52 (D1 A3 og A4): versaler fra
 registeret i siteringen på 478 selskapssider og i registerfelt,
 tidslinje og endringstabeller, og 156 587 ISO-datoer i synlig tekst.
-Etter rettingen: 0 utenfor lusedelen. Lusedelen på lokalitetssiden
-(tabellen, notene og grafen, 100 872) venter på syklusstripa (16c), og
-prøven hopper over `<section id="lakselus">`.
+Etter R1a: 0 utenfor lusedelen på lokalitetssiden, og 100 872 i den
+(tabellen, notene og grafen), som ventet på syklusstripa.
+
+Fra 26.11.2026 (16c, tillegg 7) gjelder regelen lusedelen også: datoen i
+tabellen er `kortdato()`, uker står som «uke 43, 2026», og prøven leser
+hele siden. MÅLT på bygget av 75d71d9: 100 872 i lusedelen på 1 783
+sider. Etter: 0.
 
 Prøvene trenger et bygget nettsted (`HAVBRUK_NETTSTED`) og hoppes over
 uten.
@@ -35,7 +39,6 @@ trenger_bygg = pytest.mark.skipif(
     reason="HAVBRUK_NETTSTED peker ikke på et bygget nettsted")
 
 ISO = re.compile(r"(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])")
-LUSEDEL = re.compile(r'<section[^>]*id="lakselus".*?</section>', re.S)
 
 
 def _synlig(side: str) -> str:
@@ -68,14 +71,35 @@ def _raa(verdi: str) -> bool:
 
 
 @trenger_bygg
-def test_ingen_iso_dato_i_synlig_tekst_utenfor_lusedelen():
+def test_ingen_iso_dato_i_synlig_tekst():
+    """Hele siden, lusedelen med (fra 16c). Tittel og beskrivelse i en
+    SVG er tekst her: en skjermleser leser dem."""
     funn = []
     for fil in _sider():
-        side = LUSEDEL.sub(" ", fil.read_text(encoding="utf-8"))
-        treff = ISO.findall(_synlig(side))
+        treff = ISO.findall(_synlig(fil.read_text(encoding="utf-8")))
         if treff:
             funn.append((fil.relative_to(NETTSTED).as_posix(), treff[:3]))
     assert not funn, f"{len(funn)} sider: {funn[:6]}"
+
+
+@trenger_bygg
+def test_lusetabellen_har_datoen_i_kort_form_og_uka_som_uke():
+    """«26.10.2026» i datokolonnen med ISO i `datetime`, og «uke 44, 2026»
+    i radhodet — samme ukeform som periodene og tilstanden."""
+    rad = re.compile(r'<tr data-kilde="lusetall" data-gjelder="(\d{4}-\d{2}-\d{2})"[^>]*>\s*'
+                     r'<th scope="row">([^<]*)</th>\s*'
+                     r'<td[^>]*data-felt="dato"[^>]*><time datetime="([^"]*)">([^<]*)</time>')
+    sett, feil = 0, []
+    for fil in sorted((NETTSTED / "lokalitet").glob("*/index.html")):
+        for gjelder, uke, dt_, vist in rad.findall(fil.read_text(encoding="utf-8")):
+            sett += 1
+            if (dt_, vist, uke) != (gjelder, visningsord.kortdato(gjelder),
+                                    visningsord.uke(gjelder)):
+                feil.append((fil.parent.name, gjelder, uke, vist))
+    if not (NETTSTED / "lokalitet").is_dir():
+        pytest.skip("bygget har ingen lokalitetssider")
+    assert sett > 10_000, f"prøven har ikke sett tabellene: {sett} rader"
+    assert not feil, f"{len(feil)} rader: {feil[:5]}"
 
 
 @trenger_bygg

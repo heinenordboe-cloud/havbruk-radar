@@ -131,7 +131,9 @@ def test_siden_sier_hvilke_kolonner_og_fra_naar():
     assert note, "tabellnoten om de døde feltene mangler"
     tekst = _avsnitt(note.group(1))
     for d in nettsted.dode_kolonner():
-        assert f"{d['navn']} fra {d['fra']}" in tekst
+        # Datoen etter datoregelen (16c, tillegg 7): «01.01.2024» i noten,
+        # ISO bare i `datetime`. Samme form som /om/#lesing-lus.
+        assert f"{d['navn']} fra {visningsord.kortdato(d['fra'])}" in tekst
         # Samme ord som kolonneoverskriften.
         assert f"<th scope=\"col\">{d['navn']}</th>" in side
         assert f'<time datetime="{d["fra"]}">' in note.group(1)
@@ -268,7 +270,8 @@ def test_ingen_bygget_side_viser_ja_eller_nei_i_et_dodt_felt():
                         funn.append((fil.parent.name, dato, felt, verdi))
         note = NOTE.search(side)
         nevnt = ({d["felt"] for d in nettsted.dode_kolonner()
-                  if f"{d['navn']} fra {d['fra']}" in _avsnitt(note.group(1))}
+                  if f"{d['navn']} fra {visningsord.kortdato(d['fra'])}"
+                  in _avsnitt(note.group(1))}
                  if note else set())
         if nevnt != dode_her:
             note_feil.append((fil.parent.name, sorted(nevnt), sorted(dode_her)))
@@ -285,7 +288,7 @@ def test_om_siden_forklarer_de_dode_feltene_med_samme_datoer():
     tekst = _avsnitt(bit.group(1))
     for d in nettsted.dode_kolonner():
         # Datoen etter datoregelen i visningsord (R1a): ISO bare i datetime.
-        # Lusetabellens note på lokalitetssiden står med ISO til 16c.
+        # Lusetabellens note på lokalitetssiden har samme form fra 16c.
         assert f"{d['navn']} fra {visningsord.kortdato(d['fra'])}" in tekst
     assert "Nedlastingene har verdien kilden sendte, uendret." in _avsnitt(om)
 
