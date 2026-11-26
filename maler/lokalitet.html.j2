@@ -668,13 +668,14 @@
    DRIFT OG LAKSELUS. Syklusstripa øverst, lusegrafen rett under den, på
    samme tidsakse (16c).
 
-   TO TEGNINGER AV STRIPA, og beholderen `.syklus` velger etter sin egen
+   TO TEGNINGER AV HVER, og beholderen `.syklus` velger etter sin egen
    bredde (stilarket, `@container`):
 
-       smal   én rad per år og én celle per uke. Tegnet for 390 px, ikke
-              skalert ned.
-       bred   ett bånd per felt over den lange grafen, på samme akse, så
-              en brakkperiode står rett over ukene uten søyler.
+       smal   stripa med én rad per år, og lus mot grensa de siste 104
+              ukene. Tegnet for 390 px, ikke skalert ned: den lange
+              grafen var 358×88 px med etiketter på 4,4 px (D1).
+       bred   stripa som ett bånd per felt over den lange grafen, så en
+              brakkperiode står rett over ukene uten søyler.
 
    Stripa leses av tidsaksen (`nettsted.syklusstripe()`), og viser bare
    hva kilden sa. Den står i hovedspalta, ikke i den klebrige. #}
@@ -824,8 +825,19 @@
     </figure>
     {% endif %}
     {% if lok.lusegraf %}
-    {#- GRAFEN, hele serien, på stripas akse når stripa tegnes. #}
-    <figure class="graf">
+    {#- LUS MOT GRENSA, de siste 104 ukene, på smal skjerm. Finnes det ikke
+        ett tall i dem, sier linja det: tallene fra tidligere står i
+        stripa, i tabellen og i nedlastingene. #}
+    {% if lok.kortgraf %}
+    <figure class="graf kun-smal">
+      {{ lusgraf_svg(lok.kortgraf, "kortgraf", kort=true) }}
+    </figure>
+    {% elif lok.stripe %}
+    <p class="tomt kun-smal">Ingen lusetall i de siste {{ antall(lok.kortgraf_uker, "uka", "ukene") }}.</p>
+    {% endif %}
+    {#- DEN LANGE GRAFEN, hele serien. Bare på bred skjerm når siden har
+        tegningene for smal skjerm; ellers på alle bredder. #}
+    <figure class="graf{% if lok.stripe %} kun-bred{% endif %}">
       {{ lusgraf_svg(lok.lusegraf, "lusegraf") }}
     </figure>
     {% endif %}

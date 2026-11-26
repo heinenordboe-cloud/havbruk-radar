@@ -364,10 +364,13 @@ def _side(_maaler=None, **overstyr) -> str:
     # felter som beskriver samme uker og kan sies hver for seg, er
     # formen på F6 og F7.
     lok.setdefault("lusegraf", nettsted.lusegraf(lok["lus_serie"]))
-    # SYKLUSSTRIPA kommer fra tidsaksen, og suiten leser ikke datarepoet:
-    # uten den er siden som for en lokalitet tidsaksen ikke har. Prøvene
-    # for stripa sender den inn (tests/test_syklusstripe.py).
+    # SYKLUSSTRIPA OG DEN KORTE GRAFEN kommer fra tidsaksen, og suiten
+    # leser ikke datarepoet: uten dem er siden som for en lokalitet
+    # tidsaksen ikke har. Prøvene for stripa sender dem inn
+    # (tests/test_syklusstripe.py).
     lok.setdefault("stripe", None)
+    lok.setdefault("kortgraf", None)
+    lok.setdefault("kortgraf_uker", nettsted.KORTGRAF_UKER)
     lok.setdefault("lusperioder", nettsted.produksjonsperioder(
         lok["lus_serie"],
         lok["lus_serie"][-1]["dato"] if lok["lus_serie"] else ""))

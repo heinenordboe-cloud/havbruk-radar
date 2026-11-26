@@ -165,11 +165,12 @@ def lokalitetskilder(lok: dict) -> tuple[str, ...]:
     # 04.11.2026: 710 sider der bare beviset viste kilden.
     ekstra += [b.get("kilde") for b in lok.get("bevis") or ()
                if b.get("kilde") in LOKALITET_KAN_VISE]
-    # GRENSA ER SJØTEMPERATURKILDENS, i grafen og i stripas lus-felt:
-    # «over» er lusetallet holdt mot «Lusegrense uke». Stripa hviler på
-    # den hver uke: et tomt lus-felt i en fiskeuke sier «talt, under
-    # grensa».
+    # GRENSA ER SJØTEMPERATURKILDENS, i den lange grafen, i den korte, og
+    # i stripas lus-felt: «over» er lusetallet holdt mot «Lusegrense uke».
+    # Stripa hviler på den hver uke: et tomt lus-felt i en fiskeuke sier
+    # «talt, under grensa».
     if (lok.get("lusegraf") or {}).get("grense") \
+            or (lok.get("kortgraf") or {}).get("grense") \
             or (lok.get("stripe") or {}).get("vises"):
         ekstra.append("sjotemperatur")
     brreg = {h.get("kilde") for h in lok.get("oppgitt_brreg") or ()}
@@ -4584,6 +4585,18 @@ GRAF_MARG = {"v": 48, "h": 12, "o": 14, "u": 28}   # venstre/høyre/over/under
 # ganger i én figur. Høyden står, så søylene er like høye som før.
 GRAF_LUFT_UNDER = 5
 
+# DEN KORTE GRAFEN: de siste 104 ukene, tegnet for smal skjerm (16c,
+# punkt 3 og tillegg 1). Den lange grafen er 900 enheter bred og blir
+# 358 px på en telefon: MÅLT 25.11.2026 (D1) 358×88 px med akseetiketter
+# på 4,4 px. Den korte er tegnet i 358 enheter, bredden på spalta på 390
+# (390 minus 16 px marg på hver side), så én enhet er én piksel der og
+# etikettene (12 px i stilarket) står i full størrelse. Samme tegneflate
+# som den smale stripa (`SMAL_BREDDE`), som den står under.
+KORTGRAF_UKER = 104
+KORTGRAF_BREDDE = 358
+KORTGRAF_HOYDE = 150
+KORTGRAF_MARG = {"v": 32, "h": 2, "o": 8, "u": 22}
+
 # Trinnene en y-akse får lov å bruke. Et «pent» tall er ikke en estetisk
 # sak: 0,4 og 0,8 leses som fjerdedeler, 0,37 leses ikke som noe.
 # TRINNENE GÅR OPP TIL 1 000, og ikke bare til 10. Stigen stoppet der
@@ -4614,7 +4627,8 @@ def lusegraf(serie: list[dict], akse: tuple[str, int] | None = None, *,
     `akse` er (første mandag, antall uker) når grafen skal stå på en akse
     den ikke eier selv: syklusstripas, så periodene i stripa står rett
     over søylene (16c, tillegg 3). Uten den går aksen fra seriens første
-    til siste uke, som før. `bredde`, `hoyde` og `marg` er tegneflata.
+    til siste uke, som før. `bredde`, `hoyde` og `marg` er tegneflata:
+    den korte grafen for smal skjerm har sin egen (`kortgraf()`).
 
     None og ikke en tom graf: en akse uten en eneste verdi er en ramme
     som later som om den har et innhold. Malen viser da ingenting, og
@@ -5501,6 +5515,38 @@ def syklusstripe(rader, data: Stripedata | None,
         "herkomst": herkomst(Paastand("syklus", "lusetall", mandager[-1], "",
                                       nivaa=REGNET, periode=UKE)),
     }
+
+
+def kortgraf(rader, data: Stripedata | None) -> dict | None:
+    """Lus mot grensa de siste 104 ukene, fra tidsaksen (16c, punkt 3).
+
+    Samme søyler, samme grenselinje og samme regel for «over» som den
+    lange grafen (`lusegraf()`), på en tegneflate for smal skjerm.
+    Vinduet er de siste `KORTGRAF_UKER` ukene til og med siste uke hos
+    kilden, likt for alle lokaliteter. None når ingen av dem har et tall:
+    en akse uten en eneste verdi er en ramme uten innhold.
+    """
+    if data is None or rader is None or not data.siste_uke:
+        return None
+    uker = rader.to_dicts() if isinstance(rader, pl.DataFrame) else list(rader)
+    start = (dt.date.fromisoformat(data.siste_uke)
+             - dt.timedelta(weeks=KORTGRAF_UKER - 1)).isoformat()
+    # En uke lokaliteten mangler i hos kilden har ingen rad i serien, som
+    # i `_lusserie()`: hullet er et tomrom, ikke en uke uten tall.
+    uten_rad = {"hull", "klarert_ikke_i_kilden", "i_registeret_borte_fra_kilden"}
+    serie = [{"dato": u["mandag"],
+              "voksne_hunnlus": u.get("lus__voksne_hunnlus") or "",
+              "lusegrense": u.get("sjo__lusegrense") or "",
+              "brakklagt": str(u.get("stripe__grunn") == "brakk")}
+             for u in uker
+             if start <= u["mandag"] <= data.siste_uke
+             and u.get("stripe__grunn_ukjent") not in uten_rad]
+    graf = lusegraf(serie, (start, KORTGRAF_UKER), bredde=KORTGRAF_BREDDE,
+                    hoyde=KORTGRAF_HOYDE, marg=KORTGRAF_MARG, aarsbredde=44)
+    if graf is None:
+        return None
+    return dict(graf, vindu_fra=start, vindu_til=data.siste_uke,
+                vindu_uker=KORTGRAF_UKER)
 
 
 # ------------------------------------------------- DE TO HISTORIKKENE
@@ -6578,8 +6624,10 @@ def bygg_lokalitet(loknr: str, felles: Felles | None = None) -> dict:
         # gjør at de ikke kan bli uenige.
         "lus_serie": serie,
         "lusegraf": lusegraf(serie, grafakse),
-        # ---- syklusstripa, fra tidsaksen ----
+        # ---- syklusstripa og den korte grafen, begge fra tidsaksen ----
         "stripe": stripe,
+        "kortgraf": kortgraf(striperader, stripedata),
+        "kortgraf_uker": KORTGRAF_UKER,
         "lusperioder": produksjonsperioder(
             serie, lusedatoer[-1] if lusedatoer else ""),
         # Nedlastingene. `lusetall.csv` er ikke lenger blant dem, men

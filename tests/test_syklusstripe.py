@@ -606,3 +606,86 @@ def test_uten_paastand_om_drift_staar_ikke_tallet():
     rader = _uker(_med_tall(20), (3, "ukjent", {"grunn_ukjent": "hull"}))
     side = _side(stripe=_stripe(rader))
     assert "syklusstripe kun-smal" in side and "Uker i drift" not in side
+
+
+# --------------------------------------------------- den korte grafen (3)
+
+
+def test_den_korte_grafen_er_de_siste_104_ukene_paa_en_tegneflate_for_390():
+    """16c punkt 3 og tillegg 1: lus mot grensa, siste 104 uker, grensa som
+    linje, fra tidsaksen. Én enhet er én piksel på 390."""
+    rader = _uker(_med_tall(60), _med_tall(100, "0.7", lus="over"))
+    data = _data(rader)
+    g = nettsted.kortgraf(rader, data)
+    assert (g["bredde"], g["hoyde"], g["vindu_uker"]) == (358, 150, 104)
+    assert nettsted.KORTGRAF_BREDDE == nettsted.SMAL_BREDDE, "samme tegneflate som stripa"
+    assert g["vindu_til"] == rader[-1]["mandag"] and g["vindu_fra"] == rader[-104]["mandag"]
+    assert (g["uker"], g["ukeplasser"], g["uker_med_tall"]) == (104, 104, 104)
+    # 4 uker under grensa og 100 over: samme regel som den lange grafen.
+    assert g["over"] == 100 and [b["over"] for b in g["soyler"][:5]] == [False] * 4 + [True]
+    # Grenselinja begynner ved plottets venstre kant, 32 enheter inn.
+    assert g["grense"]["verdier"] == "0,5" and g["plott_x"] == 32
+    assert re.match(r"M32(\.0)? ", g["grense"]["d"])
+    assert g["soyler"][0]["uke"] == visningsord.uke(g["vindu_fra"])
+
+
+def test_den_korte_grafen_har_tomrom_for_uker_uten_tall_og_for_hull():
+    rader = _uker(_med_tall(100), (2, "ukjent", {"grunn_ukjent": "hull"}),
+                  (3, "brakk"), _med_tall(5))
+    g = nettsted.kortgraf(rader, _data(rader))
+    # 104 uker i vinduet: 2 mangler hos kilden, 3 brakklagte uten tall.
+    assert (g["uker"], g["mangler"], g["uten_tall"], g["uker_med_tall"]) == (102, 2, 3, 99)
+    assert len(g["soyler"]) == 99
+
+
+def test_uten_ett_tall_i_vinduet_er_det_ingen_kort_graf():
+    """En akse uten en eneste verdi er en ramme uten innhold. Siden sier
+    da at de siste 104 ukene ikke har lusetall."""
+    rader = _uker(_med_tall(20), (110, "brakk"))
+    assert nettsted.kortgraf(rader, _data(rader)) is None
+    assert nettsted.kortgraf(None, _data(rader)) is None
+    serie = [dict(_uke_raa(), dato=r["mandag"], voksne_hunnlus="0.3")
+             for r in rader[:20]]
+    side = _side(lus_serie=serie, lusegraf=nettsted.lusegraf(serie),
+                 stripe=_stripe(rader), kortgraf=None)
+    assert '<p class="tomt kun-smal">Ingen lusetall i de siste 104 ukene.</p>' in side
+    assert '<figure class="graf kun-bred">' in side
+
+
+def _kort_side() -> str:
+    rader, _stripe_ = _eksempel()
+    data = _data(rader, behandling=("2012-01-02", "2012-12-31"))
+    return _stripeside(kortgraf=nettsted.kortgraf(rader, data))
+
+
+def test_den_korte_grafen_staar_paa_siden_for_smal_skjerm():
+    """Den korte grafen vises på smal skjerm og den lange på bred: begge
+    står i markupen, og beholderen `.syklus` velger. Rekkefølgen er den en
+    telefon får: stripa, den korte grafen, den lange."""
+    side = _kort_side()
+    syklus = re.search(r'<div class="syklus">(.*?)</div>\s*<details class="tallboks stripe-om">',
+                       side, re.S).group(1)
+    assert len(re.findall(r'<figure class="graf kun-smal">\s*<svg class="lusegraf lusegraf--kort"',
+                          syklus)) == 1
+    assert len(re.findall(r'<figure class="graf kun-bred">\s*<svg class="lusegraf"', syklus)) == 1
+    assert (syklus.index("syklusstripe kun-smal") < syklus.index("lusegraf--kort")
+            < syklus.index('<figure class="graf kun-bred">'))
+    # Hver graf har sin egen tittel og beskrivelse: to like id-er er én for mye.
+    for id_ in ("lusegraf-tittel", "lusegraf-tekst", "kortgraf-tittel", "kortgraf-tekst"):
+        assert side.count(f'id="{id_}"') == 1, id_
+    flat = " ".join(re.sub(r"<[^>]+>", " ", syklus).split())
+    assert "Voksne hunnlus per fisk, de siste 104 ukene" in flat
+    # Vinduet er 104 uker til og med siste uke: uke 12, 2012 til uke 11, 2014.
+    assert "Én søyle per uke fra uke 12, 2012 til uke 11, 2014" in flat
+    css = (nettsted.MALER / "stil.css").read_text(encoding="utf-8")
+    assert re.search(r"\.lusegraf--kort \.akse text \{ font-size: 12px; \}", css)
+    funn = publiseringsvakt.sidefunn("lokalitet/31397/index.html", side)
+    assert not funn, [str(f) for f in funn]
+
+
+def test_den_korte_grafen_teller_som_kilde_for_grensa():
+    """Grensa i den korte grafen er sjøtemperaturkildens, som i den lange."""
+    rader, _stripe_ = _eksempel()
+    kort = nettsted.kortgraf(rader, _data(rader))
+    assert kort["grense"] and "sjotemperatur" in nettsted.lokalitetskilder(
+        {"kortgraf": kort, "paastander": {}, "bevis": []})

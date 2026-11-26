@@ -2129,11 +2129,11 @@ figcaption {
 /* ---- syklusstripa (16c) ----
  *
  * Én celle per uke, lest av tidsaksen (`nettsted.syklusstripe()`). TO
- * TEGNINGER av stripa står i markupen, og beholderen velger etter sin
- * EGEN bredde, ikke vinduets: på 1024 er spalta 517 px og vinduet bredt.
- * Under 45rem tegnes stripa med én rad per år, laget for 390 px. Fra
- * 45rem står den som ett bånd per felt over den lange grafen, på samme
- * akse.
+ * TEGNINGER av stripa og av lusegrafen står i markupen, og beholderen
+ * velger etter sin EGEN bredde, ikke vinduets: på 1024 er spalta 517 px
+ * og vinduet bredt. Under 45rem tegnes stripa med én rad per år og lus
+ * mot grensa for de siste 104 ukene, begge laget for 390 px. Fra 45rem
+ * står stripa som ett bånd per felt over den lange grafen, på samme akse.
  *
  * En nettleser uten `@container` får den smale tegningen på alle bredder.
  *
@@ -2158,7 +2158,8 @@ figcaption {
 }
 
 /* Tegnet for 390: holder størrelsen sin i en bredere spalte. */
-.syklusstripe.kun-smal { max-inline-size: 30rem; }
+.syklusstripe.kun-smal,
+.lusegraf--kort { max-inline-size: 30rem; }
 
 /* Tegnforklaringen står FØR stripa, og følger den i spalta. */
 .syklusfigur figcaption { margin-block: 0 var(--rom-8); }
@@ -2181,6 +2182,9 @@ figcaption {
 
 .ss-aar { font-size: 13px; text-anchor: end; }
 .ss-aar-bred { font-size: 11px; }
+
+/* Den korte grafen er tegnet én til én for 390: 12 px er 12 px. */
+.lusegraf--kort .akse text { font-size: 12px; }
 
 /* Tegnene i forklaringen, i samme form som i stripa. */
 .ss-t-drift,
