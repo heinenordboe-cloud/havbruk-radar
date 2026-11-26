@@ -537,3 +537,72 @@ def test_siden_med_stripe_har_ingen_funn_i_porten():
     assert not funn, [str(f) for f in funn]
     assert not publiseringsvakt.raa_tidsstempler(side, "x")
     assert not publiseringsvakt.sykdomsflagg(side, "x")
+
+
+# ------------------------------------------------------------ uker i drift
+
+
+def test_uker_i_drift_er_lopet_som_ender_i_siste_uke():
+    """16c punkt 2: ukene siden siste brakklegging, talt i stripa, med
+    uka løpet begynner og uka det gjelder til."""
+    rader = _uker((5, "fisk"), (3, "brakk"), (7, "fisk"))
+    d = _stripe(rader)["drift"]
+    assert d == {"tilstand": "drift", "uker": 7, "lop_uker": 7,
+                 "fra": "2012-02-27", "til": "2012-04-09", "fra_seriestart": False}
+
+
+def test_uker_i_drift_er_null_naar_siste_uke_er_brakklagt():
+    d = _stripe(_uker((5, "fisk"), (3, "brakk")))["drift"]
+    assert (d["tilstand"], d["uker"], d["lop_uker"], d["fra"]) == (
+        "brakk", 0, 3, "2012-02-06")
+
+
+@pytest.mark.parametrize("slutt", [
+    (2, "ukjent", {"grunn_ukjent": "hull"}),
+    (2, "utenfor"),
+])
+def test_uker_i_drift_paastaas_ikke_naar_siste_uke_er_et_hull(slutt):
+    """Et hull og en uke utenfor tellingen avslutter løpet, som i
+    produksjonsperiodene. Da er det ingen påstand å gjøre."""
+    assert _stripe(_uker((5, "fisk"), slutt))["drift"] is None
+
+
+def test_uker_i_drift_paastaas_ikke_naar_stripa_slutter_foer_siste_uke():
+    rader = _uker((5, "fisk"))
+    assert _stripe(rader, siste="2012-03-05")["drift"] is None
+
+
+def test_uker_i_drift_sier_fra_naar_lopet_begynner_der_serien_begynner():
+    """Har lokaliteten vært i drift siden første uke på tidsaksen, kan
+    løpet ha vart lenger enn tallet sier."""
+    assert _stripe(_uker((4, "fisk")))["drift"]["fra_seriestart"] is True
+    senere = _uker((4, "fisk"), start="2020-01-06")
+    assert _stripe(senere)["drift"]["fra_seriestart"] is False
+
+
+def test_uker_i_drift_staar_ved_stripa_med_kilde_og_dato():
+    """16c punkt 2: tallet, uka løpet begynner, og kilden med uka det
+    gjelder til. Merket som en påstand porten kan lese."""
+    side = _stripeside()
+    blokk = re.search(r'<dl class="fakta fakta--tett" aria-label="Drift"(.*?)</dl>',
+                      side, re.S).group(1)
+    # 115 uker fra uke 1, 2012: siste uke er uke 11, 2014, og det siste
+    # løpet i drift er de 70 siste, fra uke 46, 2012.
+    assert 'data-kilde="lusetall" data-gjelder="2014-03-10" data-nivaa="regnet"' in blokk
+    assert re.search(r'<dt>Uker i drift</dt>\s*<dd><span data-felt="uker_i_drift">70</span>',
+                     blokk)
+    flat = " ".join(re.sub(r"<[^>]+>", " ", blokk).split())
+    assert "70 siden uke 46, 2012 BarentsWatch · uke 11, 2014" in flat
+    assert '<time datetime="2014-03-10">uke 11, 2014</time>' in blokk
+    # Tallet står ved stripa: etter overskriften, foran tegningene.
+    assert side.index('id="lus-tittel"') < side.index('aria-label="Drift"') \
+        < side.index('class="syklus"')
+    funn = publiseringsvakt.sidefunn("lokalitet/31397/index.html", side)
+    assert not funn, [str(f) for f in funn]
+
+
+def test_uten_paastand_om_drift_staar_ikke_tallet():
+    """Slutter stripa i et hull, har siden stripa og ikke tallet."""
+    rader = _uker(_med_tall(20), (3, "ukjent", {"grunn_ukjent": "hull"}))
+    side = _side(stripe=_stripe(rader))
+    assert "syklusstripe kun-smal" in side and "Uker i drift" not in side

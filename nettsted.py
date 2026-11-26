@@ -5357,6 +5357,33 @@ def _stripe_tekst(tegn: dict, mandager: list[str], vist: tuple[str, ...]
             for aar in sorted(per_aar) if per_aar[aar]]
 
 
+def _uker_i_drift(grunn: list[str], mandager: list[str], siste_uke: str
+                  ) -> dict | None:
+    """Uker i drift: ukene siden siste brakklegging, talt i stripa.
+
+    Løpet av «fisk» som ender i SISTE uke hos kilden. Er lokaliteten
+    brakklagt den uka, er tallet 0, og løpet er brakkleggingen. Slutter
+    stripa før siste uke, eller er siste uke utenfor tellingen eller
+    ukjent, er det ingen påstand å gjøre, og svaret er None.
+
+    Grensene er stripas egne. En uke kilden kaller brakklagt, en uke
+    lokaliteten mangler i og en uke utenfor tellingen avslutter løpet,
+    som i `produksjonsperioder()`.
+    """
+    if not grunn or mandager[-1] != siste_uke or grunn[-1] not in ("fisk", "brakk"):
+        return None
+    i = len(grunn) - 1
+    while i > 0 and grunn[i - 1] == grunn[-1]:
+        i -= 1
+    import tidsakse
+    lengde = len(grunn) - i
+    return {"tilstand": "drift" if grunn[-1] == "fisk" else "brakk",
+            "uker": lengde if grunn[-1] == "fisk" else 0,
+            "lop_uker": lengde, "fra": mandager[i], "til": mandager[-1],
+            # Løpet begynner der serien begynner: det kan ha vart lenger.
+            "fra_seriestart": i == 0 and mandager[0] == tidsakse.AKSE_START}
+
+
 def _stripeforklaring(vist: tuple[str, ...], til: str,
                       data: Stripedata) -> list[dict]:
     """Forklaringen av feltene, hvert med kilde og dato (16c, punkt 1e).
@@ -5465,6 +5492,7 @@ def syklusstripe(rader, data: Stripedata | None,
         "bred": _stripe_bred(lop, mandager, vist, perioder),
         "smal": _stripe_smal(tegn, mandager, vist, perioder),
         "tekst": _stripe_tekst(tegn, mandager, vist),
+        "drift": _uker_i_drift(grunn, mandager, data.siste_uke),
         "behandling_til": (data.behandling[1] if "behandling" in vist
                            and data.behandling else ""),
         "forklaring": _stripeforklaring(vist, mandager[-1], data),

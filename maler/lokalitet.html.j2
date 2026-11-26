@@ -758,6 +758,20 @@
     <p class="etikettlinje">Siste komplette uke: <time datetime="{{ lok.lus_siste_uke }}">{{ lok.lus_siste_uke|uke }}</time>
       <span class="herkomst">{{ "lusetall"|kildekort }}</span></p>
     {% endif %}
+    {% if s and s.drift %}{% set d = s.drift %}
+    {#- UKER I DRIFT: ukene siden siste brakklegging, talt i stripa. Er
+        lokaliteten brakklagt i siste uke, er tallet 0. Regnet av
+        tidsaksen, og gjelder siste uke hos kilden. #}
+    <dl class="fakta fakta--tett" aria-label="Drift"{{ merke(s.herkomst, "regnet") }}>
+      <div>
+        <dt>Uker i drift</dt>
+        <dd><span data-felt="uker_i_drift">{{ tall(d.uker) }}</span>
+          <span class="fakta-etikett">{% if d.tilstand == "drift" %}siden {{ d.fra|uke }}{% if d.fra_seriestart %}, der serien begynner{% endif %}
+            {%- else %}brakklagt siden {{ d.fra|uke }}{% endif %}</span>
+          {{ herkomst(s.herkomst) }}</dd>
+      </div>
+    </dl>
+    {% endif %}
     {% if s or lok.lusegraf %}
     <div class="syklus">
     {% if s %}{% set sm = s.smal %}{% set br = s.bred %}
