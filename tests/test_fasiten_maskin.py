@@ -95,6 +95,15 @@ def _ekte(ekte_maskin) -> dict:
     return json.loads(skaar_anslag.FASIT.read_text(encoding="utf-8"))
 
 
+def _til_uke_48(f: dict) -> dict:
+    """Fasiten slik den sto da prøvene ble skrevet (16b): ukene til og med
+    48. Hver mandag forsegles en ny uke i datarepoet, og en prøve som leser
+    «den ekte fasiten som i dag» uten å fryse den, blir rød av det alene —
+    uke 49 ble forseglet 01.12.2026 og gjorde tre prøver røde i porten."""
+    f["anslag"] = [r for r in f["anslag"] if r["uke"] <= "2026-W48"]
+    return f
+
+
 def _avgjor(f: dict, uke: str, traff: bool) -> None:
     """K2 i `uke` avgjort for hver PO. Traff: utfallet er anslaget, og
     modellen slår begge referansene. Bom: utfallet er siste verdi, og
@@ -116,7 +125,7 @@ def konstruert(ekte_maskin, tmp_path):
     """Den ekte fasiten med uke 46 bommet og uke 47 truffet for K2. Uke 48
     og K6 er åpne, som i dag. Uka som bommet, åpner før den som traff:
     står den likevel etter, er den flyttet ned."""
-    f = copy.deepcopy(_ekte(ekte_maskin))
+    f = _til_uke_48(copy.deepcopy(_ekte(ekte_maskin)))
     if "2026-W48" not in {r["uke"] for r in f["anslag"]}:
         pytest.skip("uke 48 er ikke forseglet i dette datarepoet")
     _avgjor(f, "2026-W46", traff=False)
@@ -202,7 +211,7 @@ def test_anslagene_har_en_desimal_og_fila_har_den_forseglede(konstruert, ekte_ma
         assert side.count("Avrundet. Den forseglede verdien står i ukefila.") == tabeller, slug
     # Kopien av ukefila er byte for byte den forseglede.
     import skaar_anslag
-    for k in skaar_anslag.forseglede_kopier(_ekte(ekte_maskin)):
+    for k in skaar_anslag.forseglede_kopier(_til_uke_48(_ekte(ekte_maskin))):
         if k["slag"] == "fil":
             assert (konstruert / k["sti"]).read_bytes() == k["kilde"].read_bytes()
 
@@ -264,7 +273,7 @@ def test_slik_sjekker_du_oss_bruker_siste_uke_med_blokka(ekte_maskin, monkeypatc
     .komplett.ots for uke 48 står uke 47 i «Slik sjekker du oss», og
     forsiden sier fortsatt at uke 48 er sist forseglet."""
     import skaar_anslag
-    f = copy.deepcopy(_ekte(ekte_maskin))
+    f = _til_uke_48(copy.deepcopy(_ekte(ekte_maskin)))
     ekte = skaar_anslag.forseglede_kopier
     monkeypatch.setattr(skaar_anslag, "forseglede_kopier", lambda m=None: [
         k for k in ekte(m) if not (k["uke"] == "2026-W48" and k["slag"] == "komplett")])
