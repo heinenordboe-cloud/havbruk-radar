@@ -263,7 +263,7 @@ def _gulv_margin(kilde: str) -> float | None:
 
 def _vurder_innhold(
     kilde: str, innhold_naa: dict[str, dict], gammel: dict, normal: dict,
-    observed_at: str = "", historikk=None,
+    observed_at: str = "", historikk=None, samme_kropp: bool = False,
 ) -> tuple[dict, list[str]]:
     """Returnerer (nye nullstrekk, varsler). Ser INNHOLD, ikke levering.
 
@@ -331,6 +331,23 @@ def _vurder_innhold(
     først; bare datoer FØR `observed_at` brukes. Den kalles bare når et
     varsel avhenger av svaret, så en kilde med 761 uker leses ikke hver
     kjøring. None = ingen historikk, og regelen er den gamle.
+
+    ÉN KROPP ER ÉN OBSERVASJON, fra 01.12.2026 (økt T1). `samme_kropp`
+    er sant når kjøringen fikk byte for byte samme råsvar (`raw_hash`) som
+    sist vakten talte kilden. Da er det ingen ny observasjon, og strekket
+    står stille som ved en rekjøring samme dag. `romming` leverte samme
+    kropp, 42e2edf5…, i alle 14 snapshots fra 03.09 til 30.11, og tre
+    felter nådde «tomt 13 kjøringer på rad» av én eneste observasjon
+    talt 13 ganger. Strekket teller hvor lenge feltet har vært tomt i
+    VERDEN, og en uendret kropp sier ingenting nytt om det.
+
+    Sammenlignet med kroppen vakten sist TALTE (`innhold_raw_hash` i
+    health.json), ikke med snapshotet på forrige dato. For `romming` er
+    forrige dato før 07.09 årsfila 2025-12-31 fra backfillen 03.09, med
+    samme kropp — men backfillen rører ikke health.json (`historisk`), så
+    vakten hadde aldri talt den. Sammenlignet med datoen ville kroppen
+    aldri blitt talt i det hele tatt. Ukjent hash (tom streng) teller som
+    ny kropp: en kjøring vi ikke kan skille fra forrige, telles som før.
     """
     strekk = dict(gammel.get("innhold_nullstrekk") or {})
     if not innhold_naa:
@@ -350,6 +367,8 @@ def _vurder_innhold(
     # strekket står stille — men prøvene under kjøres likevel, så en
     # rekjøring fortsatt rapporterer det som er galt.
     talt_for = bool(observed_at) and gammel.get("innhold_strekk_dato") == observed_at
+    # Samme kropp som sist: heller ingen ny observasjon. Se docstringen.
+    talt_for = talt_for or samme_kropp
 
     felter = (normal.get("kilder") or {}).get(kilde) or {}
 
@@ -646,6 +665,23 @@ def _felt_per_kilde(observasjoner) -> dict[str, dict[str, int]]:
     return telling
 
 
+def _kropp_per_kilde(observasjoner) -> dict[str, str]:
+    """{kilde: råsvarets sha256} fra observasjonsrammen.
+
+    Kommaseparert og sortert hvis en kilde har flere kropper i samme
+    kjøring. Tom hash (ikke arkivert) er utelatt: en kilde uten en eneste
+    kjent hash står ikke i svaret, og regnes da som ny kropp.
+    """
+    if (observasjoner is None or observasjoner.is_empty()
+            or "raw_hash" not in observasjoner.columns):
+        return {}
+    ut: dict[str, set[str]] = {}
+    for kilde, h in observasjoner.select("source", "raw_hash").unique().iter_rows():
+        if h:
+            ut.setdefault(str(kilde), set()).add(str(h))
+    return {k: ",".join(sorted(v)) for k, v in ut.items()}
+
+
 def _stemple_kadens(ny: dict, kadens: dict[str, int] | None) -> None:
     """Skriver `min_dager_mellom` på hver kilde kalleren oppgir.
 
@@ -789,6 +825,7 @@ def oppdater(
     ny: dict = dict(forrige)
     nede: list[str] = []
     felt_per_kilde = _felt_per_kilde(observasjoner)
+    kropp_per_kilde = _kropp_per_kilde(observasjoner)
 
     for r in resultater:
         gammel = forrige.get(r.source, {})
@@ -886,9 +923,11 @@ def oppdater(
             # svare ja på det første i 171 uker mens svaret på det andre
             # er nei. Se _vurder_innhold.
             innhold_naa = innhold_per_kilde.get(r.source, {})
+            kropp = kropp_per_kilde.get(r.source, "")
             nullstrekk, innhold_varsler = _vurder_innhold(
                 r.source, innhold_naa, gammel, normal, observed_at,
-                lambda k=r.source: snapshot.les_mellom(k, "0000-00-00", observed_at))
+                lambda k=r.source: snapshot.les_mellom(k, "0000-00-00", observed_at),
+                samme_kropp=bool(kropp) and gammel.get("innhold_raw_hash") == kropp)
             # Bare strekket lagres, ikke selve målingene. Målt: `innhold_sist`
             # for alle 72 felter ville tatt health.json fra 5,4 til 19,9 kB —
             # nesten firedoblet en fil som skrives om hver uke, med tall som
@@ -901,6 +940,14 @@ def oppdater(
             # rekjøring samme dag skilles fra neste ukes innsamling, og
             # strekket ville telt filer i stedet for observasjoner.
             ny[r.source]["innhold_strekk_dato"] = observed_at
+            # Kroppen strekket sist ble talt av. Uten den er hver kjøring
+            # en ny observasjon, også når kilden sendte nøyaktig det samme
+            # som forrige uke (se _vurder_innhold). Bare når kroppen er
+            # kjent: ukjent er ikke en verdi, og neste kjøring telles da.
+            if kropp and innhold_naa:
+                ny[r.source]["innhold_raw_hash"] = kropp
+            elif not innhold_naa and gammel.get("innhold_raw_hash"):
+                ny[r.source]["innhold_raw_hash"] = gammel["innhold_raw_hash"]
             # Normalen strekket ble talt mot. Se _vurder_innhold.
             if normal.get("fil"):
                 ny[r.source]["innhold_normal"] = normal["fil"]
@@ -917,6 +964,8 @@ def oppdater(
                 ny[r.source]["innhold_strekk_dato"] = gammel["innhold_strekk_dato"]
             if gammel.get("innhold_normal"):
                 ny[r.source]["innhold_normal"] = gammel["innhold_normal"]
+            if gammel.get("innhold_raw_hash"):
+                ny[r.source]["innhold_raw_hash"] = gammel["innhold_raw_hash"]
 
         # En aktiv kilde som feiler skal ALLTID rapporteres. De to
         # tilfellene betyr ikke det samme for den som leser meldingen, og

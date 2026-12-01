@@ -1,0 +1,172 @@
+"""Innholdsvakten og råsvaret: én kropp er én observasjon (økt T1).
+
+Uke 48 og 49 ble DELVIS fordi `romming.lokalitet_status`, `plassering` og
+`vannmiljo` sto «tomt 13 kjøringer på rad». Feltene var ikke døde: hele
+kroppen var lik, `raw_hash` 42e2edf5… i alle 14 romming-snapshots fra
+03.09 til 30.11. Én observasjon, talt 13 ganger.
+
+Prøvene mot datarepoet hoppes over der det ikke finnes (kodrepoets
+Actions); lokalt og i porten står det ved siden av kodrepoet.
+"""
+
+from __future__ import annotations
+
+import polars as pl
+import pytest
+
+from core import feltnormal, health, paths, runner, snapshot
+from core.contract import Observation
+
+EKTE_RAW = paths.ROT.parent / "havbruk-radar-data" / "data" / "raw"
+ROMMING_HASH = "42e2edf55995024cbc50599899aad8cf0ce19e8f94c2ed9186f8291342974fde"
+
+
+def _ramme(dato, felt, verdier, raw_hash="", kilde="falsk"):
+    return snapshot.to_frame([
+        Observation(str(i), "lokalitet", f"L{i}", felt, str(v), kilde, dato,
+                    raw_hash=raw_hash)
+        for i, v in enumerate(verdier)
+    ])
+
+
+def _vakt(tmp_path, monkeypatch, normal=None, tilstand=None):
+    monkeypatch.setattr(health, "HEALTH_PATH", tmp_path / "health.json")
+    monkeypatch.setattr(feltnormal, "FELTNORMAL_DIR", tmp_path / "feltnormal")
+    if normal is not None:
+        feltnormal.skriv(normal, "2026-01-01", "test")
+    health.skriv(tilstand or {})
+
+
+def _kjor(kilde, dato, ramme):
+    tilstand, tilsyn = health.oppdater(
+        [runner.Result(kilde, True, ramme.height)], dato, ramme)
+    health.skriv(tilstand)
+    return tilstand, tilsyn
+
+
+DATOER = [f"2026-{m:02d}-{d:02d}" for m, d in
+          [(9, 7), (9, 14), (9, 21), (9, 28), (10, 5), (10, 12), (10, 19),
+           (10, 26), (11, 2), (11, 9), (11, 16), (11, 23), (11, 30)]]
+
+
+# ------------------------------------------------------------- punkt 2
+
+def test_samme_kropp_flytter_ikke_strekket(tmp_path, monkeypatch):
+    """Tretten uker, samme råsvar: én observasjon, strekk 1."""
+    _vakt(tmp_path, monkeypatch)
+    for dato in DATOER:
+        tilstand, _ = _kjor("falsk", dato, _ramme(dato, "flagg", ["SJØ"] * 57,
+                                                  raw_hash="a" * 64))
+    assert tilstand["falsk"]["innhold_nullstrekk"] == {"flagg": 1}
+    assert tilstand["falsk"]["innhold_raw_hash"] == "a" * 64
+
+
+def test_ny_kropp_teller_som_foer(tmp_path, monkeypatch):
+    """Lusetall: en ny kropp hver uke, og strekket teller hver av dem."""
+    _vakt(tmp_path, monkeypatch)
+    for i, dato in enumerate(DATOER):
+        tilstand, _ = _kjor("falsk", dato, _ramme(dato, "flagg", ["False"] * 10,
+                                                  raw_hash=f"{i:064x}"))
+    assert tilstand["falsk"]["innhold_nullstrekk"] == {"flagg": 13}
+
+
+def test_ukjent_kropp_teller_som_ny(tmp_path, monkeypatch):
+    """Tom hash er fraværet av en verdi, ikke en verdi: to ukjente kropper
+    er ikke «samme kropp», og strekket telles som før regelen kom."""
+    _vakt(tmp_path, monkeypatch)
+    for dato in DATOER[:3]:
+        tilstand, _ = _kjor("falsk", dato, _ramme(dato, "flagg", ["x"] * 5))
+    assert tilstand["falsk"]["innhold_nullstrekk"] == {"flagg": 3}
+    assert "innhold_raw_hash" not in tilstand["falsk"]
+
+
+def test_kroppen_som_endrer_seg_teller_igjen(tmp_path, monkeypatch):
+    _vakt(tmp_path, monkeypatch)
+    _kjor("falsk", DATOER[0], _ramme(DATOER[0], "flagg", ["x"] * 5, raw_hash="a" * 64))
+    _kjor("falsk", DATOER[1], _ramme(DATOER[1], "flagg", ["x"] * 5, raw_hash="a" * 64))
+    tilstand, _ = _kjor("falsk", DATOER[2],
+                        _ramme(DATOER[2], "flagg", ["x"] * 5, raw_hash="b" * 64))
+    assert tilstand["falsk"]["innhold_nullstrekk"] == {"flagg": 2}
+
+
+def test_samme_kropp_kjorer_provene_likevel(tmp_path, monkeypatch):
+    """Strekket står stille, men et varsel som allerede gjelder, går som
+    før — akkurat som ved en rekjøring samme dag."""
+    _vakt(tmp_path, monkeypatch,
+          {"falsk": {"flagg": {"gulv": 0, "median": 40, "uker": 500,
+                               "normalt_nullstrekk": 3, "dodt_naa": 0}}},
+          {"falsk": {"innhold_nullstrekk": {"flagg": 13},
+                     "innhold_raw_hash": "a" * 64}})
+    tilstand, tilsyn = _kjor("falsk", "2026-01-08",
+                             _ramme("2026-01-08", "flagg", ["False"] * 20,
+                                    raw_hash="a" * 64))
+    assert tilstand["falsk"]["innhold_nullstrekk"] == {"flagg": 13}
+    assert len(tilsyn) == 1 and "tomt 13 kjøringer på rad" in tilsyn[0]
+
+
+def test_nede_kilde_beholder_kroppen(tmp_path, monkeypatch):
+    _vakt(tmp_path, monkeypatch, tilstand={
+        "falsk": {"sist_ok": "2026-01-01", "innhold_raw_hash": "a" * 64}})
+    tilstand, _ = health.oppdater(
+        [runner.Result("falsk", False, 0, error="nede")], "2026-01-08", None)
+    assert tilstand["falsk"]["innhold_raw_hash"] == "a" * 64
+
+
+# ----------------------------------------------------- mot datarepoet
+
+@pytest.fixture
+def ekte_raw(monkeypatch):
+    if not EKTE_RAW.exists():
+        pytest.skip("datarepoet står ikke ved siden av kodrepoet")
+    monkeypatch.setattr(snapshot, "RAW_DIR", EKTE_RAW)
+
+
+def test_rommingshistorikken_gir_strekk_1(tmp_path, monkeypatch, ekte_raw):
+    """De 13 ukentlige romming-snapshotene, kjørt gjennom vakten på nytt.
+    Uten normal, som 07.09 da den første ble talt: strekket telles fra 0.
+
+    Med kroppene ville det gitt 1. Uten (hashen strøket) gir det 13, som
+    er tallet som sto i health.json 30.11 og gjorde uke 48 og 49 DELVIS.
+    """
+    _vakt(tmp_path, monkeypatch)
+    ukentlige = [d for d in snapshot.datoer("romming") if d in DATOER]
+    assert ukentlige == DATOER, "de 13 ukentlige snapshotene fra 07.09 til 30.11"
+
+    for dato in ukentlige:
+        ramme = snapshot.gjeldende("romming", dato)
+        assert ramme["raw_hash"].unique().to_list() == [ROMMING_HASH]
+        tilstand, _ = _kjor("romming", dato, ramme)
+    for felt in ("lokalitet_status", "plassering", "vannmiljo"):
+        assert tilstand["romming"]["innhold_nullstrekk"][felt] == 1, felt
+
+    _vakt(tmp_path, monkeypatch)
+    for dato in ukentlige:
+        ramme = snapshot.gjeldende("romming", dato).with_columns(
+            raw_hash=pl.lit(""))
+        tilstand, _ = _kjor("romming", dato, ramme)
+    for felt in ("lokalitet_status", "plassering", "vannmiljo"):
+        assert tilstand["romming"]["innhold_nullstrekk"][felt] == 13, felt
+
+
+@pytest.mark.parametrize("felt, fra", [
+    ("har_rensefisk", "2023-04-24"),
+    ("har_medikamentell_behandling", "2024-01-08"),
+])
+def test_lusetalls_dode_felter_varsler_fortsatt(tmp_path, monkeypatch, ekte_raw,
+                                               felt, fra):
+    """F10 i ekte lusetall: en ny kropp hver uke, så strekket teller som før
+    og varselet kommer i den 13. uka. Normalen er syntetisk (uten
+    `dodt_fra`), som før dødsfallene var målt utenfra."""
+    _vakt(tmp_path, monkeypatch,
+          {"lusetall": {felt: {"gulv": 0, "median": 40, "uker": 500,
+                               "normalt_nullstrekk": 3, "dodt_naa": 0}}})
+    datoer = [d for d in snapshot.datoer("lusetall") if d >= fra][:13]
+    hasher = set()
+    for dato in datoer:
+        ramme = snapshot.gjeldende("lusetall", dato)
+        hasher.add(tuple(ramme["raw_hash"].unique().sort().to_list()))
+        ramme = ramme.filter(pl.col("field") == felt)
+        tilstand, tilsyn = _kjor("lusetall", dato, ramme)
+    assert len(hasher) == 13, "en ny kropp hver uke"
+    assert tilstand["lusetall"]["innhold_nullstrekk"][felt] == 13
+    assert any(f"lusetall.{felt} (tomt 13 kjøringer på rad" in t for t in tilsyn), tilsyn
