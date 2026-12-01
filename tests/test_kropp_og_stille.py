@@ -170,3 +170,86 @@ def test_lusetalls_dode_felter_varsler_fortsatt(tmp_path, monkeypatch, ekte_raw,
     assert len(hasher) == 13, "en ny kropp hver uke"
     assert tilstand["lusetall"]["innhold_nullstrekk"][felt] == 13
     assert any(f"lusetall.{felt} (tomt 13 kjøringer på rad" in t for t in tilsyn), tilsyn
+
+
+# ------------------------------------------------------------- punkt 3
+
+def _grense(monkeypatch, verdier: dict):
+    """Overstyrer config.get for nøklene i `verdier`, resten som før."""
+    from core import config
+    ekte = config.get
+    monkeypatch.setattr(config, "get",
+                        lambda sti, standard=None: verdier[sti] if sti in verdier
+                        else ekte(sti, standard))
+
+
+def _skriv(tmp_path, monkeypatch, kropper):
+    """Ett snapshot per (dato, hash) med hentetidspunktet samme dag."""
+    monkeypatch.setattr(snapshot, "RAW_DIR", tmp_path / "raw")
+    for dato, h in kropper:
+        snapshot.write([Observation("1", "lokalitet", "L1", "flagg", "x", "falsk",
+                                    dato, fetched_at=f"{dato}T10:00:00+00:00",
+                                    raw_hash=h)], dato)
+
+
+def test_frossen_kilde_varsler_over_grensa(tmp_path, monkeypatch):
+    _vakt(tmp_path, monkeypatch)
+    _grense(monkeypatch, {"kilder.falsk.maks_stille_dager": 64})
+    datoer = ["2026-09-07", "2026-09-14", "2026-11-09", "2026-11-16"]
+    _skriv(tmp_path, monkeypatch, [(d, "a" * 64) for d in datoer])
+
+    assert health.dager_samme_kropp("falsk", "a" * 64, "2026-11-16") == 70
+    _, tilsyn = _kjor("falsk", "2026-11-16",
+                      _ramme("2026-11-16", "flagg", ["x"], raw_hash="a" * 64))
+    assert tilsyn == ["falsk: samme kropp i 70 dager, grense 64"]
+
+
+def test_under_grensa_er_stille(tmp_path, monkeypatch):
+    _vakt(tmp_path, monkeypatch)
+    _grense(monkeypatch, {"kilder.falsk.maks_stille_dager": 64})
+    _skriv(tmp_path, monkeypatch, [("2026-09-14", "a" * 64), ("2026-11-16", "a" * 64)])
+    _, tilsyn = _kjor("falsk", "2026-11-16",
+                      _ramme("2026-11-16", "flagg", ["x"], raw_hash="a" * 64))
+    assert tilsyn == [], "63 dager er ikke flere enn 64"
+
+
+def test_ny_kropp_starter_tellingen_paa_nytt(tmp_path, monkeypatch):
+    """Rekka er UBRUTT bakover fra den nyeste: en annen kropp imellom, og
+    tellingen starter etter den."""
+    _vakt(tmp_path, monkeypatch)
+    _grense(monkeypatch, {"kilder.falsk.maks_stille_dager": 64})
+    _skriv(tmp_path, monkeypatch, [("2026-07-06", "a" * 64), ("2026-09-07", "b" * 64),
+                                   ("2026-09-14", "a" * 64), ("2026-11-16", "a" * 64)])
+    assert health.dager_samme_kropp("falsk", "a" * 64, "2026-11-16") == 63
+    _, tilsyn = _kjor("falsk", "2026-11-16",
+                      _ramme("2026-11-16", "flagg", ["x"], raw_hash="a" * 64))
+    assert tilsyn == []
+
+
+def test_uten_grense_ingen_stilleprove(tmp_path, monkeypatch):
+    """Grensa måles per kilde. En kilde uten den har ingenting å bryte."""
+    _vakt(tmp_path, monkeypatch)
+    _skriv(tmp_path, monkeypatch, [("2025-01-06", "a" * 64), ("2026-11-16", "a" * 64)])
+    _, tilsyn = _kjor("falsk", "2026-11-16",
+                      _ramme("2026-11-16", "flagg", ["x"], raw_hash="a" * 64))
+    assert tilsyn == []
+
+
+def test_bare_romming_har_grense():
+    """Grensa SETTES bare for rømming (økt T1). De andre står i rapporten."""
+    from core import config
+    med = sorted(k for k, v in (config.get("kilder", {}) or {}).items()
+                 if isinstance(v, dict) and "maks_stille_dager" in v)
+    assert med == ["romming"]
+    assert config.get("kilder.romming.maks_stille_dager") == 64
+
+
+def test_rommingen_er_stille_i_95_dager_07_12(tmp_path, monkeypatch, ekte_raw):
+    """Mot de ekte snapshotene: kroppen ble hentet første gang 03.09.
+    30.11 er det 88 dager, og mandag 07.12 95 — over grensa på 64."""
+    assert health.dager_samme_kropp("romming", ROMMING_HASH, "2026-11-30") == 88
+    _vakt(tmp_path, monkeypatch)
+    ramme = snapshot.gjeldende("romming", "2026-11-30").with_columns(
+        observed_at=pl.lit("2026-12-07"))
+    _, tilsyn = _kjor("romming", "2026-12-07", ramme)
+    assert "romming: samme kropp i 95 dager, grense 64" in tilsyn

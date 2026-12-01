@@ -339,7 +339,9 @@ def _vurder_innhold(
     kropp, 42e2edf5…, i alle 14 snapshots fra 03.09 til 30.11, og tre
     felter nådde «tomt 13 kjøringer på rad» av én eneste observasjon
     talt 13 ganger. Strekket teller hvor lenge feltet har vært tomt i
-    VERDEN, og en uendret kropp sier ingenting nytt om det.
+    VERDEN, og en uendret kropp sier ingenting nytt om det. At kilden
+    selv står stille, er et annet spørsmål, med egen prøve:
+    `_vurder_stille`.
 
     Sammenlignet med kroppen vakten sist TALTE (`innhold_raw_hash` i
     health.json), ikke med snapshotet på forrige dato. For `romming` er
@@ -491,6 +493,69 @@ def _vurder_innhold(
                     f"første; nå er {naa} — verdien har endret seg)")
 
     return strekk, varsler
+
+
+def dager_samme_kropp(kilde: str, kropp: str, observed_at: str) -> int:
+    """Hvor mange dager kilden har sendt akkurat denne kroppen.
+
+    Fra den første hentingen i den ubrutte rekka av snapshots med samme
+    `raw_hash`, talt bakover fra den nyeste, til kjøredatoen. Lest av
+    snapshotene og ikke av health.json: en teller i health.json ville
+    startet på null den dagen prøven ble tatt i bruk, og vært blind i
+    like mange dager som grensa. Snapshotene vet hvor lenge kroppen har
+    stått stille, også for dager før denne koden fantes (CLAUDE.md 1b-3).
+
+    Rekkefølgen er `fetched_at` — når VI fikk kroppen — og ikke
+    filnavnets dato. For romming ligger årsfilene 2016–2026 med
+    `observed_at` 31.12 og samme henting 03.09, og filnavnet ville satt
+    2026-12-31 nyest.
+
+    0 når kroppen ikke finnes i noe snapshot, eller hashen er ukjent.
+    """
+    if not kropp:
+        return 0
+    hentinger = []
+    for dato in snapshot.datoer(kilde):
+        for _, ramme in snapshot.versjoner(kilde, dato):
+            hentet = snapshot.fetched_at_i(ramme)
+            if not hentet or "raw_hash" not in ramme.columns:
+                continue
+            h = ",".join(sorted(x for x in ramme["raw_hash"].unique().to_list() if x))
+            hentinger.append((hentet, h))
+    forste = None
+    for hentet, h in sorted(hentinger, reverse=True):
+        if hentet[:10] > observed_at:
+            continue
+        if h != kropp:
+            break
+        forste = hentet
+    if forste is None:
+        return 0
+    return (date.fromisoformat(observed_at) - date.fromisoformat(forste[:10])).days
+
+
+def _vurder_stille(kilde: str, kropp: str, observed_at: str) -> str | None:
+    """Varsel når kilden har sendt samme kropp lenger enn grensa.
+
+    Motstykket til `samme_kropp` i _vurder_innhold. Den regelen gjør at en
+    frossen kilde aldri varsler gjennom innholdsvakten: strekket står
+    stille så lenge kroppen er lik, også om den er lik i et år. Et varsel
+    skal ikke slås av uten at signalet kommer fram et annet sted, og dette
+    er det stedet. Spørsmålet er et annet: ikke «har feltet vært tomt for
+    lenge», men «har kilden sluttet å oppdatere seg».
+
+    Grensa er `kilder.<navn>.maks_stille_dager` og MÅLES per kilde. Uten
+    den gjøres ingenting: en kilde som skal stå stille (et vedtak, en
+    forskrift) har ingen grense å bryte, og en standard ville vært et
+    gjett. Se config.yml for hvordan rømmingens 64 er målt.
+    """
+    grense = config.get(f"kilder.{kilde}.maks_stille_dager", None)
+    if grense is None or not kropp:
+        return None
+    dager = dager_samme_kropp(kilde, kropp, observed_at)
+    if dager > int(grense):
+        return f"{kilde}: samme kropp i {dager} dager, grense {grense}"
+    return None
 
 
 def godta_felt(kilde: str) -> tuple[bool, str]:
@@ -1019,6 +1084,14 @@ def oppdater(
 
         # Et felt som kom, men sluttet å si noe, er en tredje sak.
         nede.extend(innhold_varsler)
+
+        # Og en kilde som har sluttet å oppdatere seg, en fjerde. Bare når
+        # kilden leverte: en nede kilde har ingen kropp å måle.
+        if r.ok and not tom:
+            stille = _vurder_stille(r.source, kropp_per_kilde.get(r.source, ""),
+                                    observed_at)
+            if stille:
+                nede.append(stille)
 
     # ETTER løkka, ikke inni: `ny[r.source] = {...}` over bygger posten på
     # nytt fra grunnen og ville slettet stempelet igjen.

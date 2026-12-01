@@ -250,6 +250,14 @@ kilder:
     # felter vi nekter å hente skal ikke kunne endres ved et uhell i en
     # YAML-fil.
     aktiv: true
+    # Varsle når tjenesten har sendt byte for byte samme kropp i flere
+    # dager enn dette (core/health._vurder_stille). MÅLT 01.12.2026 i
+    # data/arkiv/romming/ (14 kropper, alle 42e2edf5…): lengste hull
+    # mellom to nye rømmingsdatoer i 578 hendelser 2016-01-03 .. 2026-07-23
+    # er 64 dager, 17.01–22.03.2022. En kropp som står lenger enn det, har
+    # aldri skjedd i ti år med hendelser, og kroppen endres også når en
+    # gammel hendelse får endelig antall. Kroppen har stått siden 03.09.
+    maks_stille_dager: 64
 
   unntaksvekst:
     # Mattilsynets oversikt over søknader om unntaksvekst 2025/2026 — en
