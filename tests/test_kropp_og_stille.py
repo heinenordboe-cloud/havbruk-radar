@@ -253,3 +253,99 @@ def test_rommingen_er_stille_i_95_dager_07_12(tmp_path, monkeypatch, ekte_raw):
         observed_at=pl.lit("2026-12-07"))
     _, tilsyn = _kjor("romming", "2026-12-07", ramme)
     assert "romming: samme kropp i 95 dager, grense 64" in tilsyn
+
+
+# ------------------------------------------------------------- punkt 4
+
+SAMDRIFT = {"kilde": "akvakultur", "felt": "har_samdrift", "prove": "gulv",
+            "kvittert": 39, "grunn": "kjent feil i kilden", "sak": "PR #15",
+            "til": "2027-01-11"}
+
+
+def _gulvvarsel(minoritet=39):
+    return health.Varsel(
+        f"akvakultur.har_samdrift (innhold {minoritet} under gulvet 82 — laveste på "
+        f"8 uker; 1786 rader leveres fortsatt)",
+        "akvakultur", "har_samdrift", "gulv", minoritet)
+
+
+def test_kjent_funn_setter_ikke_tilsyn():
+    tilsyn, kjente = health.sorter_kjente([_gulvvarsel()], "2026-12-07", [SAMDRIFT])
+    assert tilsyn == []
+    assert kjente == [f"{_gulvvarsel()} — kjent, til 11.01.2027 (PR #15)"]
+
+
+def test_utlopsdatoen_er_siste_dag_det_gjelder():
+    """(i) Datoen passert: varselet kommer tilbake av seg selv."""
+    assert health.sorter_kjente([_gulvvarsel()], "2027-01-11", [SAMDRIFT])[0] == []
+    tilsyn, kjente = health.sorter_kjente([_gulvvarsel()], "2027-01-18", [SAMDRIFT])
+    assert kjente == []
+    assert tilsyn == [f"{_gulvvarsel()} — kjent til 11.01.2027, utløpt"]
+
+
+@pytest.mark.parametrize("naa", [35, 40])
+def test_en_annen_verdi_kommer_tilbake(naa):
+    """(ii) Kilden har rettet seg (40) eller blitt verre (35). Begge ses."""
+    tilsyn, kjente = health.sorter_kjente([_gulvvarsel(naa)], "2026-12-07", [SAMDRIFT])
+    assert kjente == []
+    assert len(tilsyn) == 1 and f"kvittert som kjent med «39», nå «{naa}»" in tilsyn[0]
+
+
+def test_andre_varsler_rores_ikke():
+    andre = [health.Varsel("akvakultur.har_samlokalisering (innhold 39 …)",
+                           "akvakultur", "har_samlokalisering", "gulv", 39),
+             health.Varsel("akvakultur.har_samdrift (tomt …)",
+                           "akvakultur", "har_samdrift", "nullstrekk", "False"),
+             "romming (nede, kjøring 1)"]
+    tilsyn, kjente = health.sorter_kjente(andre, "2026-12-07", [SAMDRIFT])
+    assert tilsyn == andre and kjente == []
+
+
+def test_stille_kjennes_paa_kroppen():
+    e = {"kilde": "romming", "prove": "stille", "kvittert": ROMMING_HASH,
+         "grunn": "g", "sak": "s", "til": "2027-01-11"}
+    v = health.Varsel("romming: samme kropp i 95 dager, grense 64",
+                      "romming", None, "stille", ROMMING_HASH)
+    assert health.sorter_kjente([v], "2026-12-07", [e])[0] == []
+    ny = health.Varsel("romming: samme kropp i 70 dager, grense 64",
+                       "romming", None, "stille", "b" * 64)
+    assert health.sorter_kjente([ny], "2026-12-07", [e])[0] != [], \
+        "en ny kropp som står stille, er ikke den kvitterte"
+
+
+@pytest.mark.parametrize("mangler", ["til", "kvittert", "grunn", "sak", "prove"])
+def test_en_oppforing_uten_paakrevd_felt_brukes_ikke_og_ses(mangler):
+    e = {k: v for k, v in SAMDRIFT.items() if k != mangler}
+    tilsyn, kjente = health.sorter_kjente([_gulvvarsel()], "2026-12-07", [e])
+    assert kjente == []
+    assert tilsyn[0].startswith("kjente_funn: oppføring 1 (akvakultur.har_samdrift) mangler")
+    assert tilsyn[1] == _gulvvarsel()
+
+
+def test_ugyldig_dato_og_prove_brukes_ikke():
+    for feil, ord_ in (({"til": "snart"}, "utløpsdato"), ({"prove": "volum"}, "prøve")):
+        tilsyn, kjente = health.sorter_kjente([_gulvvarsel()], "2026-12-07",
+                                              [{**SAMDRIFT, **feil}])
+        assert kjente == [] and ord_ in tilsyn[0] and tilsyn[1] == _gulvvarsel()
+
+
+def test_lista_i_config():
+    """har_samdrift (gulv, 39) til 11.01.2027. Ingen romming-oppføring:
+    punkt 1 ga klasse B, ikke A."""
+    gyldige, feil = health.kjente_funn()
+    assert feil == []
+    assert [(e["kilde"], e.get("felt"), e["prove"], e["kvittert"], str(e["til"]))
+            for e in gyldige] == [("akvakultur", "har_samdrift", "gulv", 39, "2027-01-11")]
+
+
+def test_vakta_merker_gulvvarselet(tmp_path, monkeypatch):
+    """Hele veien: _vurder_innhold gir et Varsel med minoriteten som verdi."""
+    _vakt(tmp_path, monkeypatch,
+          {"falsk": {"flagg": {"gulv": 82, "median": 83, "uker": 8,
+                               "normalt_nullstrekk": 0, "dodt_naa": 0}}})
+    _, tilsyn = _kjor("falsk", "2026-12-07",
+                      _ramme("2026-12-07", "flagg", ["True"] * 39 + ["False"] * 1747))
+    assert len(tilsyn) == 1
+    v = tilsyn[0]
+    assert isinstance(v, health.Varsel)
+    assert (v.kilde, v.felt, v.prove, v.verdi) == ("falsk", "flagg", "gulv", 39)

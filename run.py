@@ -596,6 +596,10 @@ def main() -> int:
         hoppet=hoppet,
     )
     health.skriv(tilstand)
+    # Kjente funn med utløpsdato (`kjente_funn` i config.yml): et varsel
+    # som treffer et, står i loggen og issuen som «kjent, til <dato>», men
+    # setter ikke tilsyn og gjør ikke uka DELVIS. Se health.sorter_kjente.
+    nede, kjente = health.sorter_kjente(nede, kjoredato)
 
     # 9. Avgjør prediksjoner hvis vinduet er ute
     #
@@ -698,6 +702,12 @@ def main() -> int:
         # Annotasjonen står på egen linje uten innrykk: GitHub tolker
         # bare ::-kommandoer som begynner i kolonne 0.
         print(f"::warning::KREVER TILSYN: {', '.join(tilsyn)}")
+
+    # Kjente funn: i loggen og, via ::warning::, i issuen hvis noe annet
+    # åpner den. Ikke i `tilsyn`, så de gjør ikke uka DELVIS alene.
+    if kjente:
+        print(f"\n  KJENT, IKKE TILSYN: {', '.join(kjente)}")
+        print(f"::warning::KJENT, IKKE TILSYN: {', '.join(kjente)}")
 
     # DELVIS-merket i commit-meldingen hang på exit-koden, og bare på
     # den. Skulle merket fulgt exit-koden videre, ville denne endringen

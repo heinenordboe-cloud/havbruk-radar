@@ -453,3 +453,37 @@ publisering:
   normalbaand:
     endringer: {min: 1, maks: 282}
     lokaliteter: {min: 1743, maks: 1819}
+
+# KJENTE FUNN MED UTLØPSDATO (core/health.sorter_kjente). Et tilsynsvarsel
+# som treffer en oppføring her, står i loggen og issuen som «kjent, til
+# <dato>», men setter ikke tilsyn og gjør ikke uka DELVIS. Det kommer
+# tilbake av seg selv når (i) kjøredatoen er ETTER `til`, eller (ii) den
+# målte verdien er en annen enn `kvittert` — da har kilden rettet seg
+# eller blitt verre, og begge skal ses.
+#
+#   kilde      kildenavnet
+#   felt       feltet; utelatt = hele kilden (prøven «stille»)
+#   prove      gulv | nullstrekk | stille
+#   kvittert   verdien da funnet ble kvittert: minoriteten for gulv,
+#              toppverdien for nullstrekk, raw_hash for stille
+#   grunn, sak hvorfor, og hvor saken følges
+#   til        utløpsdato, ÅÅÅÅ-MM-DD. PÅKREVD, ingen standard: et funn
+#              uten dato er et varsel slått av for alltid
+#
+# Flytter ingenting: gulvet i feltnormalen, strekket og nettsted.
+# under_avklaring står som før. Bare SVARET på varselet er kjent.
+# Ugyldige oppføringer brukes ikke og går selv i tilsynslista.
+kjente_funn:
+  - kilde: akvakultur
+    felt: har_samdrift
+    prove: gulv
+    kvittert: 39
+    grunn: >-
+      Kjent feil i kilden: 44 lokaliteter gikk fra samdrift til ikke
+      samdrift mellom døgnhentingene 16.11 og 17.11.2026 uten ny
+      registerversjon (nettsted.under_avklaring over). Gulvet er 82
+      (laveste sett 83, gulv_margin 1 %); feltet var 83 i hvert
+      ukesnapshot til 16.11 og 39 både 23.11 og 30.11. Gulvet flytter
+      seg bare ved kvittering, så det fyrte hver mandag.
+    sak: "havbruk-analyse PR #15; e-post til Fiskeridirektoratet 25.11.2026"
+    til: "2027-01-11"

@@ -96,6 +96,27 @@ if TYPE_CHECKING:                       # pragma: no cover
 STANDARD_MIN_ANDEL = 0.90
 
 
+class Varsel(str):
+    """Et tilsynsvarsel som også vet hva det er et varsel OM.
+
+    Tekst som før overalt der lista leses — run.py, Annotations, issuen,
+    prøvene — men med kilden, feltet, prøven og den målte verdien ved
+    siden av, så et kjent funn kan kjennes igjen uten å lese teksten på
+    nytt (CLAUDE.md 1b-2: et mål som LIGNER det vi vil vite).
+
+        prove   "gulv", "nullstrekk" eller "stille"
+        felt    None for en prøve av hele kilden ("stille")
+        verdi   det kvitteringen sammenlignes med: minoriteten for gulv,
+                toppverdien for et tomt felt, raw_hash for stille
+    """
+
+    def __new__(cls, tekst: str, kilde: str, felt: str | None, prove: str,
+                verdi) -> "Varsel":
+        v = super().__new__(cls, tekst)
+        v.kilde, v.felt, v.prove, v.verdi = kilde, felt, prove, verdi
+        return v
+
+
 def _min_andel(kilde: str) -> float:
     """Terskel per kilde fra config.yml, med STANDARD_MIN_ANDEL som fallback.
 
@@ -472,18 +493,20 @@ def _vurder_innhold(
         under_gulvet = gulv is not None and minoritet < gulv
 
         if under_gulvet:
-            varsler.append(
+            varsler.append(Varsel(
                 f"{kilde}.{felt} (innhold {minoritet} under gulvet "
                 f"{gulv} — laveste på {n.get('uker', '?')} uker; "
-                f"{tall['rader']} rader leveres fortsatt)")
+                f"{tall['rader']} rader leveres fortsatt)",
+                kilde, felt, "gulv", minoritet))
         elif strekk[felt] >= grense or (minoritet > 0 and forrige_strekk >= grense):
             fast = fast_verdi(felt)
             if fast is None:
                 if minoritet == 0:
-                    varsler.append(
+                    varsler.append(Varsel(
                         f"{kilde}.{felt} (tomt {strekk[felt]} kjøringer på rad, "
                         f"grense {grense}; {tall['rader']} rader leveres fortsatt, "
-                        f"alle «{tall['toppverdi']}»)")
+                        f"alle «{tall['toppverdi']}»)",
+                        kilde, felt, "nullstrekk", tall["toppverdi"]))
             elif minoritet > 0 or str(tall["toppverdi"]) != fast:
                 naa = (f"{minoritet} av {tall['rader']} rader er noe annet"
                        if minoritet > 0 else
@@ -534,7 +557,7 @@ def dager_samme_kropp(kilde: str, kropp: str, observed_at: str) -> int:
     return (date.fromisoformat(observed_at) - date.fromisoformat(forste[:10])).days
 
 
-def _vurder_stille(kilde: str, kropp: str, observed_at: str) -> str | None:
+def _vurder_stille(kilde: str, kropp: str, observed_at: str) -> Varsel | None:
     """Varsel når kilden har sendt samme kropp lenger enn grensa.
 
     Motstykket til `samme_kropp` i _vurder_innhold. Den regelen gjør at en
@@ -554,8 +577,98 @@ def _vurder_stille(kilde: str, kropp: str, observed_at: str) -> str | None:
         return None
     dager = dager_samme_kropp(kilde, kropp, observed_at)
     if dager > int(grense):
-        return f"{kilde}: samme kropp i {dager} dager, grense {grense}"
+        return Varsel(f"{kilde}: samme kropp i {dager} dager, grense {grense}",
+                      kilde, None, "stille", kropp)
     return None
+
+
+PROVER = ("gulv", "nullstrekk", "stille")
+_PAAKREVD = ("kilde", "prove", "kvittert", "grunn", "sak", "til")
+
+
+def _som_dato(verdi) -> date | None:
+    """YAML gir `date` for 2027-01-11 og `str` for "2027-01-11"."""
+    if isinstance(verdi, date):
+        return verdi
+    try:
+        return date.fromisoformat(str(verdi))
+    except ValueError:
+        return None
+
+
+def kjente_funn(liste=None) -> tuple[list[dict], list[str]]:
+    """(gyldige oppføringer, feilmeldinger) fra `kjente_funn` i config.yml.
+
+    Utløpsdatoen er PÅKREVD og har ingen standard. Et funn uten dato er
+    et varsel slått av for alltid, og det er nøyaktig det lista ikke skal
+    kunne bli. En ugyldig oppføring brukes ikke, og feilen går i
+    tilsynslista: den skal ses, ikke stille la varselet stå eller falle.
+    """
+    liste = config.get("kjente_funn", None) if liste is None else liste
+    gyldige, feil = [], []
+    for i, e in enumerate(liste or [], start=1):
+        if not isinstance(e, dict):
+            feil.append(f"kjente_funn: oppføring {i} er ikke en tabell og brukes ikke")
+            continue
+        mangler = [k for k in _PAAKREVD if e.get(k) in (None, "")]
+        hva = f"{e.get('kilde', '?')}.{e.get('felt') or '(hele kilden)'}"
+        if mangler:
+            feil.append(f"kjente_funn: oppføring {i} ({hva}) mangler "
+                        f"{', '.join(mangler)} og brukes ikke")
+        elif e["prove"] not in PROVER:
+            feil.append(f"kjente_funn: oppføring {i} ({hva}) har prøve "
+                        f"«{e['prove']}», ikke {', '.join(PROVER)}, og brukes ikke")
+        elif _som_dato(e["til"]) is None:
+            feil.append(f"kjente_funn: oppføring {i} ({hva}) har utløpsdato "
+                        f"«{e['til']}», ikke ÅÅÅÅ-MM-DD, og brukes ikke")
+        else:
+            gyldige.append({**e, "til": _som_dato(e["til"])})
+    return gyldige, feil
+
+
+def sorter_kjente(varsler: list[str], kjoredato: str,
+                  liste=None) -> tuple[list[str], list[str]]:
+    """(tilsyn, kjente): varsler som treffer et gyldig kjent funn, flyttes
+    ut av tilsynslista og blir linjer for loggen og issuen.
+
+    Et varsel er KJENT når kilde, prøve og felt er de samme som i
+    oppføringen (uten `felt` gjelder den hele kilden: prøven «stille»),
+    utløpsdatoen ikke er passert, og verdien er den som ble kvittert. Det
+    kommer tilbake av seg selv når
+
+      (i)  kjøredatoen er etter `til`, eller
+      (ii) verdien er en annen enn `kvittert`: kilden har rettet seg eller
+           blitt verre, og begge skal ses.
+
+    Da står det i tilsynslista med en merknad om hvorfor. Verdien er
+    minoriteten for gulv, toppverdien for et tomt felt og raw_hash for
+    stille — se `Varsel`.
+
+    Hvorfor ikke en kvittering i health.json, som --godta-felt: den
+    flytter referansen for godt. Et kjent funn flytter ingenting. Gulvet
+    for har_samdrift står på 82 i feltnormalen, målingen fortsetter hver
+    uke, og bare SVARET er kjent, i en verdi og til en dato.
+    """
+    gyldige, feil = kjente_funn(liste)
+    i_dag = date.fromisoformat(kjoredato)
+    tilsyn, kjente = list(feil), []
+    for v in varsler:
+        treff = [e for e in gyldige if isinstance(v, Varsel)
+                 and e["kilde"] == v.kilde and e["prove"] == v.prove
+                 and (e.get("felt") or None) == v.felt]
+        if not treff:
+            tilsyn.append(v)
+            continue
+        e = treff[0]
+        til = e["til"].strftime("%d.%m.%Y")
+        if i_dag > e["til"]:
+            tilsyn.append(f"{v} — kjent til {til}, utløpt")
+        elif str(e["kvittert"]) != str(v.verdi):
+            tilsyn.append(f"{v} — kvittert som kjent med «{e['kvittert']}», "
+                          f"nå «{v.verdi}»: kilden har rettet seg eller blitt verre")
+        else:
+            kjente.append(f"{v} — kjent, til {til} ({e['sak']})")
+    return tilsyn, kjente
 
 
 def godta_felt(kilde: str) -> tuple[bool, str]:

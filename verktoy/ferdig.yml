@@ -59,3 +59,10 @@ prover:
     miljo: null
     frist: null
     feilprove: null
+  Kjente funn i tilsynet (run.py):
+    # core/health.sorter_kjente og `kjente_funn` i config.yml, fra økt T1.
+    # Kjører i samle.yml fra første innsamling etter push (mandag
+    # 07.12.2026); miljo settes når den kjøringen har gått.
+    miljo: null
+    frist: Healthchecks «havbruk-radar innsamling 2» (samle.yml); en ugyldig oppføring går selv i KREVER TILSYN
+    feilprove: "2026-12-01: lokalt, vakta tørrkjørt mot snapshotene fra 30.11 og en kopi av health.json med (i) til 2026-11-29 og (ii) kvittert 38 for akvakultur.har_samdrift; begge ga varselet tilbake i KREVER TILSYN og tilsyn=true i GITHUB_OUTPUT, kanalen samle.yml leser for DELVIS og issuen. Ikke kjørt i Actions; issuen er ikke sett"
