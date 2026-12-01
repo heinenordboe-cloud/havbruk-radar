@@ -487,3 +487,12 @@ kjente_funn:
       seg bare ved kvittering, så det fyrte hver mandag.
     sak: "havbruk-analyse PR #15; e-post til Fiskeridirektoratet 25.11.2026"
     til: "2027-01-11"
+  - kilde: romming
+    prove: stille
+    kvittert: "42e2edf55995024cbc50599899aad8cf0ce19e8f94c2ed9186f8291342974fde"
+    grunn: >-
+      Laget Yggdrasil/Rømming har gitt samme kropp siden henting 03.09.2026,
+      nyeste hendelse 23.07.2026. Fiskeridirektoratets Tableau-visning har
+      hendelser til 30.11.2026 (klasse B, data/arkiv/maling-romming/).
+    sak: "e-post til Fiskeridirektoratet 01.12.2026"
+    til: "2027-01-11"

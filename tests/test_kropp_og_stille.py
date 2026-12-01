@@ -330,12 +330,17 @@ def test_ugyldig_dato_og_prove_brukes_ikke():
 
 
 def test_lista_i_config():
-    """har_samdrift (gulv, 39) til 11.01.2027. Ingen romming-oppføring:
-    punkt 1 ga klasse B, ikke A."""
+    """har_samdrift (gulv, 39) og romming (stille, hele hashen) til
+    11.01.2027. Romming var klasse B i punkt 1; oppføringen er Heines
+    beslutning 01.12, mens Fiskeridirektoratet svarer."""
     gyldige, feil = health.kjente_funn()
     assert feil == []
     assert [(e["kilde"], e.get("felt"), e["prove"], e["kvittert"], str(e["til"]))
-            for e in gyldige] == [("akvakultur", "har_samdrift", "gulv", 39, "2027-01-11")]
+            for e in gyldige] == [
+        ("akvakultur", "har_samdrift", "gulv", 39, "2027-01-11"),
+        ("romming", None, "stille",
+         "42e2edf55995024cbc50599899aad8cf0ce19e8f94c2ed9186f8291342974fde", "2027-01-11"),
+    ]
 
 
 def test_vakta_merker_gulvvarselet(tmp_path, monkeypatch):
