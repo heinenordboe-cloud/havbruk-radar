@@ -372,9 +372,10 @@ def _kontrast(a, b) -> float:
     (".hovedmeny a", AA_TEKST, "menyen, alle sju lenkene"),
 ])
 @pytest.mark.parametrize("modus", ("light", "dark"))
-@pytest.mark.parametrize("bredde", (390, 1440))
+@pytest.mark.parametrize("bredde,hoyde", ((390, 900), (1440, 900),
+                                          (390, 844), (1280, 720)))
 def test_heroteksten_har_nok_kontrast(side, tjener, velger, terskel, hva,
-                                      bredde, modus):
+                                      bredde, hoyde, modus):
     """Kontrasten måles på den RENDREDE sida, ikke på tokener.
 
     Heroen har vært et foto, et kart og et foto igjen på fem dager.
@@ -394,11 +395,22 @@ def test_heroteksten_har_nok_kontrast(side, tjener, velger, terskel, hva,
     prøven kontrasten til en farge som ikke sto på sida. Nå leses
     `getComputedStyle(el).color` — det ØYET ser, som resten av prøven.
 
+    ## HØYDEN BLE LAGT TIL 03.12.2026 (R1c), av samme grunn
+
+    Prøven målte to bredder, begge 900 px høye. Toningen sto i prosent av
+    heroen, heroen er 56 % av skjermhøyden, og teksten står i piksler fra
+    bunnen: på en lavere skjerm sto teksten over en svakere del av
+    toningen, og prøven spurte aldri. MÅLT med denne prøven på bygget av
+    9a13033, før heroteksten ble lengre: overskriften 1,43:1 og
+    beskrivelsen 3,03:1 på 1280 x 720, beskrivelsen 4,00:1 på 390 x 844.
+    Toningen følger tekstblokka fra samme dag (`.hero-slor`), og de to
+    størrelsene står i prøven.
+
     Teksten skjules, rektangelet den sto i fotograferes, og den LYSESTE
     pikselen der måles mot elementets egen farge.
     """
     side.emulate_media(color_scheme=modus)
-    side.set_viewport_size({"width": bredde, "height": 900})
+    side.set_viewport_size({"width": bredde, "height": hoyde})
     side.goto(tjener + "/", wait_until="load")
     side.wait_for_timeout(250)
 
@@ -453,7 +465,7 @@ def test_heroteksten_har_nok_kontrast(side, tjener, velger, terskel, hva,
     lysest = max((p for rad in rader for p in rad), key=_lum)
     k = _kontrast(tuple(boks["farge"]), lysest)
     assert k >= terskel, (
-        f"{hva} @ {bredde}px, {modus} ({boks['antall']} element): "
+        f"{hva} @ {bredde}x{hoyde}, {modus} ({boks['antall']} element): "
         f"{k:.2f}:1 — teksten er "
         f"{tuple(boks['farge'])}, lyseste piksel under den {lysest}, "
         f"terskelen {terskel}")
@@ -484,6 +496,40 @@ def test_menyflata_naar_heroens_kant(side, tjener, bredde):
     assert abs(maal["fx"] - maal["hx"]) < 1, f"venstre kant: {maal}"
     assert abs(maal["fh"] - maal["hh"]) < 1, f"høyre kant: {maal}"
     assert abs(maal["fy"] - maal["hy"]) < 1, f"overkant: {maal}"
+
+
+@pytest.mark.parametrize("bredde,hoyde", ((360, 740), (390, 844),
+                                          (1280, 720), (1440, 900)))
+def test_toningen_foelger_tekstblokka(side, tjener, bredde, hoyde):
+    """Toningen under heroteksten måles fra TEKSTBLOKKA, ikke fra heroen.
+
+    Til 03.12.2026 (R1c) sto stoppene i prosent av heroens høyde. Teksten
+    står i piksler fra heroens bunn, så prosentene traff bare på skjermene
+    de var målt på — se `test_heroteksten_har_nok_kontrast`. Her måles
+    geometrien kontrastprøven hviler på:
+
+      * flata når heroens sidekanter og går til eller forbi bunnen,
+      * den begynner 48 px over overskriften, der stoppet på 0,52 ligger
+        (`.hero-slor` i stilarket),
+      * og det er minst 16 px mellom menyen og overskriften, også der
+        teksten fyller hele heroen (1280 x 720 og lavere).
+    """
+    side.set_viewport_size({"width": bredde, "height": hoyde})
+    side.goto(tjener + "/", wait_until="load")
+    side.wait_for_timeout(150)
+    m = side.evaluate("""() => {
+      const r = s => document.querySelector(s).getBoundingClientRect();
+      const t = r('.hero-slor'), h = r('.hero'), o = r('.hero-losen'),
+            meny = r('.hero-meny');
+      return {tx: t.x, th: t.right, ty: t.y, tb: t.bottom,
+              hx: h.x, hh: h.right, hb: h.bottom, oy: o.y, mb: meny.bottom};
+    }""")
+    side.set_viewport_size({"width": BREDDE, "height": 844})
+    assert abs(m["tx"] - m["hx"]) < 1, f"venstre kant: {m}"
+    assert abs(m["th"] - m["hh"]) < 1, f"høyre kant: {m}"
+    assert m["tb"] >= m["hb"], f"toningen slutter over heroens bunn: {m}"
+    assert abs((m["oy"] - m["ty"]) - 48) < 1, f"utfasingen over overskriften: {m}"
+    assert m["oy"] - m["mb"] >= 15, f"overskriften står inntil menyen: {m}"
 
 
 # ---- hovedmenyen ------------------------------------------------------

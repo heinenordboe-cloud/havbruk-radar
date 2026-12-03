@@ -301,6 +301,19 @@ def test_dato_uten_verdi_blir_tom_og_ikke_1_januar():
     assert visningsord.dato("ikke en dato") == "ikke en dato"
 
 
+def test_dag_og_maaned_uten_aar():
+    """Forsidens flater fra R1c (03.12.2026): «Låst 12. oktober og 9.
+    november», «Første svar kommer 28. desember». Året står i setningen
+    ved siden av, eller datoen er den nærmeste."""
+    assert visningsord.dagmaaned("2026-10-12") == "12. oktober"
+    assert visningsord.dagmaaned("2026-11-09") == "9. november"
+    assert visningsord.dagmaaned("2027-01-04T09:00:00+00:00") == "4. januar"
+    # Fravær er ikke en dato, som for `dato()`.
+    assert visningsord.dagmaaned("") == ""
+    assert visningsord.dagmaaned(None) == ""
+    assert visningsord.dagmaaned("ikke en dato") == "ikke en dato"
+
+
 def test_uke_bruker_iso_aaret():
     """2019-12-30 er mandag i uke 1 av 2020. Kalenderåret ville gitt
     «uke 1, 2019» ved siden av «uke 52, 2019» — to uker som ligger ett

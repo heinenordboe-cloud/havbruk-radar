@@ -972,7 +972,7 @@ main > .visuelt-skjult + .seksjon { padding-block-start: var(--rom-32); }
  * eneste som gjør teksten lesbar, og alfaene er regnet ut, ikke valgt.
  * `tests/test_kontrast.py` krever at det tetteste stoppet holder 4,5:1
  * mot HVITT; `tests/test_smalskjerm.py` måler den lyseste pikselen under
- * hver tekstblokk på rendret side, i to bredder.
+ * hver tekstblokk på rendret side, i tre skjermstørrelser.
  *
  * Teksten bruker tokenene for «tekst på mørk flate» (`--hav-tittel`,
  * `--hav-tegn`, `--hav-sekundaer`), fordi flata under aldri blir papir.
@@ -1005,27 +1005,54 @@ main > .visuelt-skjult + .seksjon { padding-block-start: var(--rom-32); }
   object-position: left center;
 }
 
+/* TEKSTBLOKKA: overskriften, beskrivelsen, søket og bildeteksten, skjøvet
+   ned i flex-kolonnen. Toningen under måles fra DENNE, ikke fra heroen.
+
+   16 PX LUFT OVER, som minste avstand til menyen. På en skjerm som er
+   720 px høy eller lavere fyller teksten heroen, og uten lufta sto
+   overskriften kant i kant med menyen (målt 03.12.2026 på 1280 x 720).
+   På en høyere skjerm endrer den ingenting: blokka står i bunnen. */
+.hero-tekstflate {
+  position: relative;
+  margin-block-start: auto;
+  padding-block-start: var(--rom-16);
+}
+
 /* TONINGEN. STOPPENE ER MÅLT, IKKE VALGT: for hver tekstblokk er den
  * lyseste pikselen under den funnet, og alfaen som trengs for at
- * blokkens tekstfarge holder terskelen er regnet ut. Vinduet fra 0 til
- * 32 % står åpent — der står ingen tekst, og der er anlegget.
- * Interpolasjonen mellom stoppene holder kravet inne i hver sone, ikke
- * bare i stoppene.
+ * blokkens tekstfarge holder terskelen er regnet ut. Over tekstblokka
+ * står bildet åpent — der står ingen tekst.
  *
- * FLYTTET 08.10.2026, da heroen ble lavere: taglinen havnet på 59–68 %
- * av høyden på 390, der toningen var 0,48, og målte 4,37:1. Stoppet på
- * 0,74 ligger nå på 60 % i stedet for 68 %. */
+ * MÅLT I PIKSLER FRA OVERSKRIFTENS ØVRE KANT fra R1c (03.12.2026), ikke i
+ * prosent av heroen. Teksten står i piksler fra heroens bunn, og heroen
+ * er 56 % av skjermhøyden: prosentstoppene fulgte teksten bare på en
+ * 900 px høy skjerm, som var den eneste prøven målte. Samme dag, FØR
+ * teksten ble to linjer lengre, målte prøven 1,43:1 under overskriften på
+ * 1280 x 720 og 4,00:1 under beskrivelsen på 390 x 844.
+ *
+ * Målt i ni skjermstørrelser fra 360 x 740 til 1920 x 1080, uten toning:
+ *
+ *   overskriften, 0–43 px under kanten     trenger 0,43   har 0,52–0,74
+ *   beskrivelsen, fra 44 px                trenger 0,65   har 0,74–
+ *   bildeteksten, nederst                  trenger 0,71   har 0,80–
+ *
+ * Flata begynner 48 px OVER overskriften, som utfasing (32 px over
+ * tekstblokka, som har 16 px luft øverst), og går forbi heroens nedre
+ * kant, som klipper den: heroen har luft nederst på telefon.
+ *
+ * `z-index: 1`: over bildet, under menyflata og teksten (2). Menyflata
+ * skal ligge over der de to møtes på en lav skjerm, ellers demper
+ * utfasingen menylenkene. */
 .hero-slor {
   position: absolute;
-  inset: 0;
+  z-index: 1;
+  inset: -32px 0 -6rem;
   pointer-events: none;
   background: linear-gradient(180deg,
-      rgba(6, 22, 29, 0) 0%,
-      rgba(6, 22, 29, 0) 32%,
-      rgba(6, 22, 29, 0.46) 42%,
-      rgba(6, 22, 29, 0.52) 54%,
-      rgba(6, 22, 29, 0.74) 60%,
-      rgba(6, 22, 29, 0.80) 70%,
+      rgba(6, 22, 29, 0) 0,
+      rgba(6, 22, 29, 0.52) 48px,
+      rgba(6, 22, 29, 0.74) 88px,
+      rgba(6, 22, 29, 0.80) 188px,
       rgba(6, 22, 29, 0.92) 100%);
 }
 
@@ -1060,9 +1087,8 @@ main > .visuelt-skjult + .seksjon { padding-block-start: var(--rom-32); }
 .hero .merke:visited { color: var(--hav-tittel); }
 .hero .merke--strek::after { background: var(--rust-lys); }
 
-/* TEKSTBLOKKA skyves ned i flex-kolonnen. Barna har hvert sitt mål:
-   en linjelengde er en egenskap ved teksten, ikke ved beholderen. */
-.hero-bunn { margin-block-start: auto; }
+/* Barna i tekstblokka har hvert sitt mål: en linjelengde er en egenskap
+   ved teksten, ikke ved beholderen. */
 
 /* MOTTOET ER H1. */
 .hero-losen {
@@ -1088,6 +1114,9 @@ main > .visuelt-skjult + .seksjon { padding-block-start: var(--rom-32); }
   color: var(--hav-tegn);
   max-width: 36em;
 }
+/* ANDRE SETNING I SAMME LINJE: Heines første linje er to setninger og over
+   avsnittsgrensa, så den står som to avsnitt uten luft imellom (R1c). */
+.hero-tagline--fortsetter { margin-block-start: 0; }
 
 /* BILDETEKSTEN, nederst og dempet: en kreditering, ikke en opplysning. */
 .hero-bildetekst {
@@ -1804,6 +1833,9 @@ td[data-felt="registerdata_mangler"] {
   margin-block: var(--rom-24) 0;
   border-block-start: 1px solid var(--papir3);
 }
+/* KONTAKTLINJA under adressene på forsiden (R1c): luft over, så den ikke
+   leses som en del av den lukkede lista. */
+.folg-kontakt { margin-block: var(--rom-16) 0; }
 
 .tallboks > summary,
 .egen-del > summary,

@@ -2099,13 +2099,16 @@ def test_lokalitet_uten_koordinater_utelates_men_forsvinner_ikke():
     assert uten == ["10002", "10003"]
 
 
-def _forside(**overstyr) -> str:
+def _forside(grunn: dict | None = None, **overstyr) -> str:
     """Forsiden rendret av en fikstur.
 
     NØKLENE MÅ FØLGE `bygg_forside`: malen kjører med `StrictUndefined`,
     så en nøkkel som mangler her feller prøvene framfor å rendre et
     hull. Det er meningen — da er det denne fila som må rettes når
     forsiden får en ny verdi, og ikke utputtet som blir stille feil.
+
+    `grunn` overstyrer nøklene grunnmalen får (`_grunn()`), til prøven
+    som trenger en kontaktadresse.
     """
     omraade = {
         "nr": "4", "navn": "Nordhordland til Stadt", "lokaliteter": 137,
@@ -2170,12 +2173,13 @@ def _forside(**overstyr) -> str:
         # DE TRE FLATENE, som `forsideflater()` skriver dem (16b).
         "flater": [
             {"etikett": "Havbruksfondet 2026", "url": "/fasiten/havbruksfondet-2026/",
-             "tekst": "Andelen for 143 kommuner, forseglet 12.10.2026 og "
-                      "09.11.2026. Venter på fordelingen.", "endring": None},
+             "tekst": "Hvor stor del av havbruksfondet hver av de 143 kommunene "
+                      "får i 2026.\nLåst 12. oktober og 9. november, før "
+                      "fordelingen er publisert.", "endring": None},
             {"etikett": "Brakklegging per produksjonsområde",
              "url": "/fasiten/brakklegging/", "endring": None,
-             "tekst": "Sist forseglet: uke 48. Neste fasit: 28.12.2026 "
-                      "(uke 46). 0 av 12 uker avgjort."},
+             "tekst": "Hver uke låser vi et anslag for brakkleggingen i de 13 "
+                      "produksjonsområdene.\nFørste svar kommer 28. desember."},
             {"etikett": "Denne uka i registrene", "url": "/endringer/2026-39/",
              "tekst": "", "endring": [
                  nettsted._ledd("Ny lokalitet: "),
@@ -2193,9 +2197,9 @@ def _forside(**overstyr) -> str:
         "eierskap_dato": "2026-09-21",
 
         "uke": uke,
-        "sammendrag": [{"tekst": "38 endringer observert i uke 39, 2026: "
-                                 "trafikklys og tillatelser.",
-                        "brod": False}],
+        # SOM `_sammendrag()` SKRIVER DEM: tallet, og slagene på linja under.
+        "sammendrag": [{"tekst": "38 endringer observert.\n"
+                                 "Trafikklys og tillatelser."}],
         "forskriftslinje": None,
         "rader": [hendelse],
         "flere_rader": 804,
@@ -2206,7 +2210,6 @@ def _forside(**overstyr) -> str:
 
         "snapshots": 6, "forste_snapshot": "2026-08-17",
         "siste_snapshot": "2026-09-21",
-        "sjekksum": "efe1c0884c4e39d20b7d775a363dfe1fc55b21ce0bcda9a9c2e2",
 
         "omraader": [omraade],
         # Utledet av `_tegnforklaring()` i bygget, av samme grunn som de
@@ -2243,9 +2246,9 @@ def _forside(**overstyr) -> str:
     f.update(overstyr)
     return nettsted._miljo().get_template("forside.html.j2").render(
         f=f,
-        **_grunn(jsonld=nettsted.jsonld_forside(f, nettsted.kildevilkaar()),
-                 attribusjon=nettsted.attribusjon(nettsted.FORSIDEKILDER),
-                 main_klasse="fullbredde"))
+        **_grunn(**{"jsonld": nettsted.jsonld_forside(f, nettsted.kildevilkaar()),
+                    "attribusjon": nettsted.attribusjon(nettsted.FORSIDEKILDER),
+                    "main_klasse": "fullbredde", **(grunn or {})}))
 
 
 def test_forsiden_viser_ukas_fakta_og_typene_med_lenke():
@@ -2291,13 +2294,19 @@ def test_ukas_typer_er_de_som_teller_storst_forst():
 def test_forsiden_svarer_paa_de_tre_tingene():
     """Hva er dette, hva har skjedd, kan jeg stole på det."""
     html = " ".join(_forside().split())
-    # H1 OG INGRESS FRA TEKSTEN i 16b (23.11.2026). Til da mottoet
-    # «Registrene viser nå. Vi tar vare på før.»
+    # H1 FRA TEKSTEN i 16b (23.11.2026) OG INGRESSEN FRA R1c (03.12.2026),
+    # Heines ord. Den første linja hans er to setninger og står som to
+    # avsnitt uten luft imellom; se `test_heroens_avsnitt_...` under.
     assert '<h1 class="hero-losen">Norsk havbruk, uke for uke</h1>' in html
-    assert ("Vi tar vare på det de offentlige registrene skriver over, med "
-            "sjekksum og tidsstempel.") in html
-    assert ("Vi forsegler anslag før utfallet er kjent, og viser fasiten, også "
-            "der vi bommer.") in html
+    assert ('<p class="hero-tagline">Registrene viser bare hvordan det er nå.</p> '
+            '<p class="hero-tagline hero-tagline--fortsetter">Vi tar vare på hver '
+            'uke, så du ser hva som har endret seg på hvert anlegg og hos hvert '
+            'selskap.</p> '
+            '<p class="hero-tagline">Vi låser anslag før svaret er kjent, og viser '
+            'etterpå hvordan det gikk, også når vi bommer.</p>') in html
+    # ORDENE LESEREN IKKE HAR (BRIEF, tekstreglene) sto her til 03.12.2026.
+    for ord_ in ("sjekksum", "tidsstempel", "forsegler"):
+        assert ord_ not in html, ord_
     assert "Registrene viser nå. Vi tar vare på før." not in html
     # «ÅPENT» ER FJERNET 24.09.2026. Ordet påsto noe om tilgangen som
     # ikke er avgjort: grensen mellom fri gjenbruk og avtalt uttrekk står
@@ -2330,13 +2339,95 @@ def test_forsiden_leder_med_uka_og_saa_arkivtallene():
     # UTENOM selskapsdata; `antall_rader` er alle radene i uka. De
     # skilles fra 23.09.2026, fordi 402 av 440 var løpende
     # registervedlikehold — se `nettsted.EGEN_DEL`.
-    assert ("38 endringer observert i uke 39, 2026: trafikklys og "
-            "tillatelser." in flat)
-    # ÉN LENKE VIDERE, og den bærer ukenummeret.
-    assert "Se alle endringer i uke 39, 2026" in flat
+    assert "<p>38 endringer observert.</p>" in flat
+    assert '<p class="sammendrag-bi">Trafikklys og tillatelser.</p>' in flat
+    # ÉN LENKE VIDERE. Uka står i overskriften over, ikke i lenka (R1c).
+    assert flat.count('class="videre"') == 1
+    assert 'href="/endringer/2026-39/">Se alle endringene →</a>' in flat
 
 
-def test_uka_paa_forsiden_er_tre_setninger_og_en_lenke():
+def test_uka_staar_en_gang_i_ukeblokka():
+    """R1b punkt 2 og R1c punkt 4. Til 03.12.2026 sto «uke 49, 2026» fire
+    ganger i blokka: i overskriften, alene på linja under, i første
+    setning og i lenka nederst."""
+    html = _forside()
+    blokk = re.search(r'<section class="ark seksjon" id="uka".*?</section>', html,
+                      re.S).group(0)
+    synlig = " ".join(re.sub(r"<[^>]+>", " ", blokk).split())
+    assert synlig.count("uke 39, 2026") == 1, synlig
+    # Den ene står i overskriften, og maskinen får uka der.
+    assert ('<h2 id="uka-tittel">Endringer i '
+            '<time datetime="2026-W39">uke 39, 2026</time></h2>') in " ".join(blokk.split())
+    assert "Observert 21. september 2026, endringer siden 14.–15. september" in synlig
+
+
+def test_kildelinja_sier_naar_og_hvor_uten_sjekksum():
+    """«Sist oppdatert [dato] · Slik samler vi inn» (Heines tekst, R1c).
+    Sjekksummen er ikke slettet: den står i «Siter denne uka» på ukessiden."""
+    flat = " ".join(_forside().split())
+    assert ('<p class="arkivnote uke-proveniens"> Sist oppdatert '
+            '<time datetime="2026-09-21">21. september 2026</time> '
+            '· <a href="/om/#innsamling">Slik samler vi inn</a> </p>') in flat
+    assert "sjekksum" not in flat.lower()
+    assert "Siste henting" not in flat
+    uke_mal = (Path(__file__).resolve().parents[1] / "maler"
+               / "endringer-uke.html.j2").read_text(encoding="utf-8")
+    assert "sjekksum {{ siter.sjekksum[:8] }}" in uke_mal, "summen står ingen steder"
+
+
+def test_heroens_og_flatenes_avsnitt_er_innenfor_grensa():
+    """Avsnittsgrensa gjelder heroen også (`publiseringsvakt.avsnittsfunn`
+    leser hele <body>). Heines første linje er 136 tegn og står som to
+    avsnitt; flatene har ett avsnitt per setning."""
+    import publiseringsvakt
+    html = " ".join(_forside().split())
+    hero = re.findall(r'<p class="hero-tagline[^"]*">(.*?)</p>', html)
+    assert len(hero) == 3
+    flate = re.search(r'<section class="ark flater".*?</section>', html).group(0)
+    avsnitt = re.findall(r"<p>(.*?)</p>", flate)
+    assert avsnitt[:4] == [
+        "Hvor stor del av havbruksfondet hver av de 143 kommunene får i 2026.",
+        "Låst 12. oktober og 9. november, før fordelingen er publisert.",
+        "Hver uke låser vi et anslag for brakkleggingen i de 13 produksjonsområdene.",
+        "Første svar kommer 28. desember."]
+    for tekst in hero + avsnitt:
+        ren = re.sub(r"<[^>]+>", "", tekst)
+        assert len(ren) <= publiseringsvakt.AVSNITTSGRENSE, ren
+
+
+def test_kartdelen_er_en_linje_og_resten_bak_et_klikk():
+    """Til 03.12.2026 sto fire avsnitt forbehold under tabellen. Ingenting
+    er slettet: de står i en lukket <details> rett under linja."""
+    flat = " ".join(_forside().split())
+    assert ('<p class="dekningsnote">Gjelder laks og ørret i sjø: '
+            '969 lokaliteter.</p> <details class="forklaring dekning"> '
+            '<summary>Hvorfor ikke alle 1 782?</summary>') in flat
+    inni = re.search(r'<details class="forklaring dekning">(.*?)</details>', flat).group(1)
+    assert "969 av 1 782 lokaliteter ligger i et produksjonsområde." in " ".join(
+        re.sub(r"<[^>]+>", " ", inni).split())
+    for setning in nettsted.uten_omraade_tekst(
+            {"1": {"prodomraade_kode": "4"},
+             "2": {"prodomraade_kode": "", "plasseringstype": "Onshore"}}).split("\n"):
+        assert f'<p class="dekningsnote">{setning}</p>' in inni, setning
+    # Utenfor <details> står bare den ene linja.
+    utenfor = flat.replace(inni, "")
+    assert utenfor.count('class="dekningsnote"') == 1
+
+
+def test_foelg_med_slutter_med_kontaktlinja():
+    """Heines tekst (R1c). Adressen er `nettsted.kontakt` i config.yml; uten
+    den står ingen linje, og ingen tom lenke."""
+    med = " ".join(_forside(grunn={"kontakt": "kontakt@kystloggen.no"}).split())
+    folg = re.search(r'<section class="ark seksjon" id="folg".*?</section>', med).group(0)
+    assert folg.endswith('<p class="folg-kontakt">Spørsmål eller tips: '
+                         '<a href="mailto:kontakt@kystloggen.no">kontakt@kystloggen.no</a>'
+                         '</p> </section>')
+    uten = " ".join(_forside().split())
+    assert "Spørsmål eller tips" not in uten
+    assert 'href="mailto:"' not in uten
+
+
+def test_uka_paa_forsiden_er_to_setninger_og_en_lenke():
     """Tabellen, brikkene og tidslinja er ute av forsiden.
 
     HVER AV DE TRE GIKK TIL SITT STED, og prøven sier hvilket:
@@ -2361,10 +2452,11 @@ def test_uka_paa_forsiden_er_tre_setninger_og_en_lenke():
     assert 'id="endringer-uke"' in uke_mal, "ankeret er borte fra begge"
     assert 'class="tidslinje"' in uke_mal, "tidslinja ble slettet, ikke flyttet"
 
-    # HØYST TRE SETNINGER. Kuttet skjer i `bygg_forside`, ikke i malen.
-    assert nettsted.FORSIDESETNINGER == 3
-    fire = [{"tekst": f"Setning {i}.", "brod": False} for i in range(4)]
-    assert len(fire[:nettsted.FORSIDESETNINGER]) == 3
+    # HØYST TO SETNINGER fra R1c (03.12.2026): setningen om selskapsdata
+    # på ukessiden er ute. Kuttet skjer i `bygg_forside`, ikke i malen.
+    assert nettsted.FORSIDESETNINGER == 2
+    tre = [{"tekst": f"Setning {i}."} for i in range(3)]
+    assert len(tre[:nettsted.FORSIDESETNINGER]) == 2
 
 
 def test_alle_endringstyper_vises_paa_ukesiden_ogsaa_de_med_null():
@@ -2590,18 +2682,21 @@ def test_arkivtallet_skjuler_ikke_at_det_er_lite():
     flat = " ".join(_forside().split())
     # «Henting», ikke «øyeblikksbilde» (tekstreglene 20.10.2026: ordet står
     # bare i siteringsformatet).
-    # Fra 16b: ukene PÅ RAD UTEN HULL og startdatoen, ikke «uker arkivert».
-    assert "6</strong> uker på rad uten hull, fra" in flat
-    assert "17. august 2026" in flat
+    # Fra 16b: ukene PÅ RAD og startdatoen, ikke «uker arkivert». Ordene
+    # er Heines fra R1c (03.12.2026): «uten opphold, siden».
+    assert ('<li><strong>6</strong> uker på rad uten opphold, siden '
+            '<time datetime="2026-08-17">17. august 2026</time></li>') in flat
     assert "uker arkivert" not in flat
-    # Et hull står som et hull, i eget ledd.
+    # Et opphold står som et opphold, i eget ledd, med samme ord.
     med_hull = " ".join(_forside(arkiv={
         "fra": "2026-08-17", "fra_rad": "2026-09-14", "paa_rad": 4,
         "hull": ["uke 37, 2026"]}).split())
-    assert ('<li class="arkivhull">Hull i uke 37, 2026, i arkivet fra '
+    assert ('<li class="arkivhull">Opphold i uke 37, 2026, i arkivet siden '
             '<time datetime="2026-08-17">17. august 2026</time></li>') in med_hull
-    assert "4</strong> uker på rad uten hull, fra" in med_hull
-    assert "sjekksum" in flat
+    assert "4</strong> uker på rad uten opphold, siden" in med_hull
+    # LUSETALLENE: året serien begynner, og hele datoen til maskinen.
+    assert ('<li><strong>764</strong> uker med lusetall, siden '
+            '<time datetime="2012-01-02">2012</time></li>') in flat
 
 
 def test_ukesbrevskjemaet_er_ikke_bygget_og_star_derfor_ikke_der():
@@ -5452,11 +5547,15 @@ def test_tallet_sier_hva_det_teller():
     assert uke["ledet_slag"] == "trafikklys"
     setninger = nettsted._sammendrag(uke)
     tekst = " ".join(s["tekst"] for s in setninger)
-    assert "1 endringer observert i uke 39, 2026.\nTrafikklys." in tekst
-    assert "selskapsdata" in tekst, "leseren skal få vite hvor de 402 ble av"
-    # ... og den setningen er BRØDTEKST, ikke ukas sak. Se `_sammendrag()`.
-    [bi] = [s for s in setninger if s["brod"]]
-    assert "selskapsdata" in bi["tekst"]
+    # UKA STÅR I OVERSKRIFTEN, ikke i setningen, og én endring er «1
+    # endring» (R1c, 03.12.2026; til da «1 endringer observert i uke 39,
+    # 2026.»).
+    assert setninger[0]["tekst"] == "1 endring observert.\nTrafikklys."
+    assert "uke 39" not in tekst
+    # SETNINGEN OM SELSKAPSDATA ER UTE fra R1c. Ukessiden sier det selv
+    # over sin egen del, og forsiden peker dit med én lenke.
+    assert "selskapsdata" not in tekst
+    assert all(set(s) == {"tekst"} for s in setninger)
 
 
 

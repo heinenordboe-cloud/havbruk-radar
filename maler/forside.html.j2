@@ -50,15 +50,9 @@
        sizes="100vw" width="2400" height="1600"
        loading="eager" fetchpriority="high" decoding="async">
 
-  {# TONINGEN LIGGER I CSS-EN og ikke her: den er en flate og ikke
-     innhold. Uten stilark står teksten rett på bildet — lesbart nok i
-     toppen, og siden er hel. #}
-  <div class="hero-slor" aria-hidden="true"></div>
-
   {# MENYENS EGEN FLATE, i full bredde og med menyens egen høyde.
-     Toningen under kan ikke dekke menyen: den måles i PROSENT av
-     heroen, og menyen er 67 px på 1440 og 124 px på 390 — der brytes
-     den i to linjer. En prosentandel som dekket begge, ville dekket
+     Menyen er 67 px på 1440 og 124 px på 390 — der brytes den i to
+     linjer. En prosentandel av heroen som dekket begge, ville dekket
      en tredjedel av bildet på den brede skjermen.
 
      Flata er et eget element rundt `.ark` og ikke en bakgrunn PÅ den,
@@ -70,22 +64,37 @@
     </div>
   </div>
 
-  <div class="ark hero-bunn">
-    {# H1 OG INGRESS ER HEINES (TEKSTEN i 16b, 23.11.2026), ordrett. Navnet
-       står i menyen over — ordmerket er en lenke til forsiden og står på
-       hver eneste side — og H1 sier hva stedet handler om. Til
-       23.11.2026 sto mottoet «Registrene viser nå. Vi tar vare på før.»
-       her, og «Et uavhengig arkiv over offentlige data om norsk havbruk»
-       under.
+  {# TEKSTBLOKKA MED SIN EGEN TONING (R1c, 03.12.2026), av samme grunn
+     som menyen fikk sin egen flate 27.09: teksten står i piksler fra
+     heroens bunn, og en toning målt i PROSENT av heroen følger den bare
+     i de skjermhøydene den er målt i. Se `.hero-slor` i stilarket.
 
-       TO AVSNITT, én setning i hvert: det første er arkivet, det andre
-       fasiten. Klassen er den gamle beskrivelsens, så kontrastprøven
-       måler begge (`test_heroteksten_har_nok_kontrast`). #}
+     TONINGEN LIGGER I CSS-EN og ikke her: den er en flate og ikke
+     innhold. Uten stilark står teksten rett på bildet — lesbart nok i
+     toppen, og siden er hel. #}
+  <div class="hero-tekstflate">
+  <div class="hero-slor" aria-hidden="true"></div>
+  <div class="ark hero-bunn">
+    {# H1 ER HEINES FRA 16b (23.11.2026) OG INGRESSEN FRA R1c (03.12.2026),
+       ordrett. Navnet står i menyen over — ordmerket er en lenke til
+       forsiden og står på hver eneste side — og H1 sier hva stedet
+       handler om. Til 03.12.2026 sto «Vi tar vare på det de offentlige
+       registrene skriver over, med sjekksum og tidsstempel.» og «Vi
+       forsegler anslag før utfallet er kjent, og viser fasiten, også der
+       vi bommer.» her: tre ord leseren ikke har (BRIEF, tekstreglene).
+
+       TO LINJER HOS HEINE, TRE AVSNITT HER. Den første linja er to
+       setninger og 136 tegn, over avsnittsgrensa
+       (`publiseringsvakt.AVSNITTSGRENSE`), og står derfor som to avsnitt
+       uten luft imellom (`hero-tagline--fortsetter`). Ordene er uendret.
+       Klassen er den gamle beskrivelsens, så kontrastprøven måler alle
+       (`test_heroteksten_har_nok_kontrast`). #}
     <h1 class="hero-losen">Norsk havbruk, uke for uke</h1>
-    <p class="hero-tagline">Vi tar vare på det de offentlige registrene skriver over,
-      med sjekksum og tidsstempel.</p>
-    <p class="hero-tagline">Vi forsegler anslag før utfallet er kjent, og viser
-      fasiten, også der vi bommer.</p>
+    <p class="hero-tagline">Registrene viser bare hvordan det er nå.</p>
+    <p class="hero-tagline hero-tagline--fortsetter">Vi tar vare på hver uke, så du
+      ser hva som har endret seg på hvert anlegg og hos hvert selskap.</p>
+    <p class="hero-tagline">Vi låser anslag før svaret er kjent, og viser etterpå
+      hvordan det gikk, også når vi bommer.</p>
 
     {# SØKET. Uten JavaScript peker skjemaet på den flate
        lokalitetsindeksen, som er hele lista på én side. Med Pagefind
@@ -116,6 +125,7 @@
     {%- else %}{{ f.herofoto.sted }}{% endif %}
     · Foto: {{ f.herofoto.fotograf }} / {{ f.herofoto.tjeneste }}
   </p>
+  </div>
 </header>
 {% endblock %}
 
@@ -128,8 +138,11 @@
    teksten er Heines (TEKSTEN i 16b).
 
    INGEN TALL HER, og ingen anslagstall noe sted på forsiden: flatene
-   sier hva som er forseglet og når fasiten åpner, aldri hva anslaget
-   var. Uten en endring med navn står to flater, og ingen «ingen …». #}
+   sier hva som er låst og når svaret kommer, aldri hva anslaget var.
+   Uten en endring med navn står to flater, og ingen «ingen …».
+
+   ETT AVSNITT PER LINJE i teksten (R1c, 03.12.2026): Heines tekster er
+   to setninger, og sammen er de over avsnittsgrensa. #}
 {% if f.flater %}
 <section class="ark flater" aria-labelledby="flater-tittel">
   <h2 class="visuelt-skjult" id="flater-tittel">Fasiten og denne uka</h2>
@@ -146,7 +159,8 @@
         {%- else %}{{ s.tekst }}{% endif %}
       {%- endfor %}</p>
       {% else %}
-      <p>{{ x.tekst }}</p>
+      {% for s in x.tekst.split("\n") %}<p>{{ s }}</p>
+      {% endfor %}
       {% endif %}
     </li>
     {% endfor %}
@@ -182,13 +196,16 @@
     <div>
       <p class="etikett">Denne uka</p>
       {# UKENUMMERET ER OVERSKRIFTEN. «Denne uka i registrene» var sant
-         hver uke og sa derfor ingenting om DENNE. #}
-      <h2 id="uka-tittel">{% if f.uke %}Endringer i {{ f.uke.vist }}
+         hver uke og sa derfor ingenting om DENNE.
+
+         OG DET STÅR ÉN GANG I BLOKKA (R1c, 03.12.2026). Til da sto «uke 49,
+         2026» fire ganger: her, alene på linja under, i første setning og
+         i lenka nederst. <time> står i overskriften. #}
+      <h2 id="uka-tittel">{% if f.uke %}Endringer i
+        <time datetime="{{ f.uke.aar }}-W{{ f.uke.ukenr }}">{{ f.uke.vist }}</time>
         {%- else %}Ingen uker med endringer ennå{% endif %}</h2>
     </div>
     {% if f.uke %}
-    <p class="uke-datoer">
-      <time datetime="{{ f.uke.aar }}-W{{ f.uke.ukenr }}">{{ f.uke.vist }}</time></p>
     <p class="uke-datoer">{{ f.uke.merke }}</p>
     {% endif %}
   </div>
@@ -205,9 +222,9 @@
                      lenke til typesiden. Tallene er brikkenes på
                      ukesiden.
 
-     HØYST TRE SETNINGER i sammendraget, og kuttet skjer i
-     `bygg_forside()` — se `FORSIDESETNINGER`. Setningen om
-     selskapsdata er brødtekst: den sier hvor noe IKKE er. #}
+     HØYST TO SETNINGER i sammendraget, og kuttet skjer i
+     `bygg_forside()` — se `FORSIDESETNINGER`. Setningen om selskapsdata
+     på ukessiden er ute fra R1c (03.12.2026). #}
   <div class="uke-topp">
     <div class="uke-sammendrag">
       {% for setning in f.sammendrag %}
@@ -228,7 +245,7 @@
       {% endfor %}
       {% if f.uke %}
       <a class="videre" href="/endringer/{{ f.uke.slug }}/">Se alle
-        endringer i {{ f.uke.vist }} →</a>
+        endringene →</a>
       {% endif %}
     </div>
 
@@ -255,13 +272,16 @@
     {% endif %}
   </div>
 
-  {# KAN JEG STOLE PÅ DET. Øyeblikksbildet, sjekksummen og veien til
-     metoden, rett under ukas tall — samme linje som stod nederst i
-     arkivlinja til 08.10.2026. Arkivtallene står i sin egen rad under. #}
+  {# KAN JEG STOLE PÅ DET. Datoen og veien til metoden, rett under ukas
+     tall. Arkivtallene står i sin egen rad under.
+
+     UTEN SJEKKSUM fra R1c (03.12.2026), og «Sist oppdatert» for «Siste
+     henting» (Heines tekst). Summen er ikke slettet: den står i «Siter
+     denne uka» på ukessiden lenka over går til, og forklaringen på
+     /om/#lesing-bevis. #}
   <p class="arkivnote uke-proveniens">
-    Siste henting:
+    Sist oppdatert
     <time datetime="{{ f.siste_snapshot }}">{{ f.siste_snapshot|dato }}</time>
-    · sjekksum <code>{{ f.sjekksum[:8] }}…{{ f.sjekksum[-4:] }}</code>
     · <a href="/om/#innsamling">Slik samler vi inn</a>
   </p>
 </section>
@@ -274,8 +294,8 @@
    om arkivet er det korteste svaret på det tredje. De lå til slutt fra
    27.09, med den begrunnelsen at et tall om OSS avbrøt lesingen mellom
    to avsnitt om havbruket. Nå står de etter uka og før kysten, som én
-   rad tall og ikke som et avsnitt — og linja om øyeblikksbilde og
-   sjekksum står under ukas tall, der spørsmålet stilles.
+   rad tall og ikke som et avsnitt — og linja om når det sist ble
+   oppdatert står under ukas tall, der spørsmålet stilles.
 
    TALLET ER LITE, OG DET SKJULES IKKE. Seks øyeblikksbilder er seks
    uker, og et arkiv som later som det er eldre enn det er, er verdiløst
@@ -289,27 +309,28 @@
        måte, og `|tall` gir samme tusenskille som resten av siden.
 
        UKENE PÅ RAD FØRST (16b, 2c), målt fra snapshotene: startdatoen og
-       ukene uten hull fram til den siste. Til 23.11.2026 sto «N uker
+       ukene uten opphold fram til den siste. Til 23.11.2026 sto «N uker
        arkivert siden …», som teller hentinger og ikke sier om en uke
-       mangler. Et hull står som et hull, i eget ledd; det regnes ikke
-       bort. Lokalitetene og selskapene står sist. #}
+       mangler. Et opphold står som et opphold, i eget ledd; det regnes
+       ikke bort. Lokalitetene og selskapene står sist.
+
+       ORDENE ER HEINES fra R1c (03.12.2026): «uten opphold, siden» for
+       «uten hull, fra», og lusetallene «siden [året]». #}
     <li><strong>{{ f.arkiv.paa_rad|tall }}</strong>
-      {{ "uke" if f.arkiv.paa_rad == 1 else "uker" }} på rad uten hull, fra
+      {{ "uke" if f.arkiv.paa_rad == 1 else "uker" }} på rad uten opphold, siden
       <time datetime="{{ f.arkiv.fra_rad }}">{{ f.arkiv.fra_rad|dato }}</time></li>
     {% if f.arkiv.hull %}
-    <li class="arkivhull">Hull i {{ f.arkiv.hull|join(" og ") }}, i arkivet fra
+    <li class="arkivhull">Opphold i {{ f.arkiv.hull|join(" og ") }}, i arkivet siden
       <time datetime="{{ f.arkiv.fra }}">{{ f.arkiv.fra|dato }}</time></li>
     {% endif %}
-    {#- BEGGE ENDENE, ikke bare den ene. «765 uker siden 2. januar 2012»
-        lar leseren regne seg til at serien går til i dag, og det gjør den
-        ikke: lusetall hentes fire uker på etterskudd, og den siste uka vi
-        har er uke 35. Begge datoene kommer fra `felles.lusetall_snapshots`
-        ved bygging. #}
+    {#- BARE ÅRET SERIEN BEGYNNER (R1c). Til 03.12.2026 sto begge endene,
+        «fra 2. januar 2012 til og med uke 45, 2026». Den siste uka står
+        på hver lokalitetsside, ved tallene den gjelder. Året leses av
+        `felles.lusetall_snapshots` ved bygging; hele datoen står i
+        `datetime`. #}
     <li><strong>{{ f.luke_uker|tall }}</strong>
-      {{ "uke" if f.luke_uker == 1 else "uker" }} med lusetall, fra
-      <time datetime="{{ f.lus_fra }}">{{ f.lus_fra|dato }}</time>
-      til og med
-      <time datetime="{{ f.lus_til }}">{{ f.lus_til|uke }}</time></li>
+      {{ "uke" if f.luke_uker == 1 else "uker" }} med lusetall, siden
+      <time datetime="{{ f.lus_fra }}">{{ f.lus_fra[:4] }}</time></li>
     <li><strong>{{ f.lokaliteter|tall }}</strong>
       {{ "lokalitet" if f.lokaliteter == 1 else "lokaliteter" }}</li>
     <li><strong>{{ f.selskaper|tall }}</strong>
@@ -479,23 +500,35 @@
           {% endfor %}
         </ul>
 
-        <p class="dekningsnote">
-          {{ tall(f.i_omraade) }} av
-          {{ antall(f.lokaliteter, "lokalitet", "lokaliteter") }} ligger i
-          et produksjonsområde.</p>
-        <p class="dekningsnote">
-          {#- SETNINGEN ER UTLEDET AV DATAENE, ett sted for tre sider —
+        {#- ÉN LINJE, RESTEN BAK ET KLIKK (R1c, 03.12.2026). Til da sto
+            fire avsnitt forbehold under tabellen. Linja er Heines, og
+            tallet er lokalitetene med et produksjonsområde. MÅLT 03.12.2026
+            i snapshotet fra 30.11: alle 969 er i sjø, i saltvann, ikke
+            slakteri, og har registerets artskode SALMON. «Laks og ørret»
+            er ordene i `UTEN_OMRAADE_TEKST` (24.09.2026); hvilke arter
+            koden omfatter, sier registeret ikke (se visningsord.py). #}
+        <p class="dekningsnote">Gjelder laks og ørret i sjø:
+          {{ antall(f.i_omraade, "lokalitet", "lokaliteter") }}.</p>
+        <details class="forklaring dekning">
+          <summary>Hvorfor ikke alle {{ tall(f.lokaliteter) }}?</summary>
+          <p class="dekningsnote">
+            {{ tall(f.i_omraade) }} av
+            {{ antall(f.lokaliteter, "lokalitet", "lokaliteter") }} ligger i
+            et produksjonsområde.</p>
+          {#- SETNINGENE ER UTLEDET AV DATAENE, ett sted for tre sider —
               se `nettsted.uten_omraade_tekst()`. Den gamle sa
               «landbaserte anlegg og ferskvannslokaliteter har ingen»,
               og det dekket ikke de 44 slakteriene, de 299
               sjølokalitetene for andre arter eller de 56
               lakselokalitetene i sjø. #}
-        {% for s in f.uten_omraade.split("\n") %}{% if not loop.first %}<p class="dekningsnote">{% endif %}{{ s }}</p>
-        {% endfor %}
+          {% for s in f.uten_omraade.split("\n") %}
+          <p class="dekningsnote">{{ s }}</p>
+          {% endfor %}
           {% if f.kart.mangler_geometri %}
-        <p class="dekningsnote">{{ antall(f.kart.mangler_geometri|length, "område", "områder") }}
-          mangler kartgrense og står bare i tabellen.</p>
+          <p class="dekningsnote">{{ antall(f.kart.mangler_geometri|length, "område", "områder") }}
+            mangler kartgrense og står bare i tabellen.</p>
           {% endif %}
+        </details>
       </div>
     </div>
   </div>
@@ -568,6 +601,12 @@
     </div>
     <p class="tabellnote"><a href="/om/#sitering">Slik siterer du</a></p>
   </details>
+  {#- KONTAKTLINJA SIST (R1c, 03.12.2026, Heines tekst). Adressen er
+      `nettsted.kontakt` i config.yml, som i bunnteksten. #}
+  {% if kontakt %}
+  <p class="folg-kontakt">Spørsmål eller tips:
+    <a href="mailto:{{ kontakt }}">{{ kontakt }}</a></p>
+  {% endif %}
 </section>
 
 {% endblock %}

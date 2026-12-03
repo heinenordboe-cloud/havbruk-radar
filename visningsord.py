@@ -940,6 +940,21 @@ def kortdato(iso: object) -> str:
     return f"{d.day:02d}.{d.month:02d}.{d.year}"
 
 
+def dagmaaned(iso: object) -> str:
+    """«2026-12-28» -> «28. desember». Dag og måned, uten år.
+
+    BARE der året står i samme setning, eller datoen er den nærmeste:
+    forsidens flater fra R1c (03.12.2026), med Heines tekster «Låst 12.
+    oktober og 9. november» og «Første svar kommer 28. desember». Ellers
+    gjelder datoregelen over: `dato()` i løpende tekst, `kortdato()` i
+    tabeller og lister. Det som ikke er en dato, kommer uendret ut.
+    """
+    tekst, d = _dagen(iso)
+    if d is None:
+        return tekst
+    return f"{d.day}. {MAANEDER[d.month - 1]}"
+
+
 def maaned(iso: object) -> str:
     """«2017-10» -> «oktober 2017». For LØPENDE TEKST.
 

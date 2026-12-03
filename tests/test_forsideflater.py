@@ -4,7 +4,8 @@
      kapasitetsendring i tonn, ellers et eierskifte, ellers en ny
      lokalitet. Et navn som kan være en person, står aldri der.
   2. Havbruksfondet står først så lenge fordelingen ikke er kommet, og i
-     sju dager etter fasiten, også ved bom. Så står det sist.
+     sju dager etter fasiten, også ved bom. Så står det sist. Tekstene i
+     de to første flatene er Heines fra R1c (03.12.2026).
   3. Tallbåndet: startdatoen og ukene på rad uten hull, målt fra
      snapshotene. Et hull vises som et hull.
   4. Ingen tall i forsidens mal for flatene, og ingen anslagstall på den
@@ -117,38 +118,97 @@ def test_uten_noen_av_dem_staar_ingen_flate_og_ingen_ingen_linje():
 # --------------------------------------------- havbruksfondet først
 
 
-def _flater(monkeypatch, i_dag: str, hentet: str | None):
+def _k2(avgjorte: int = 0, neste: str | None = "2026-12-28") -> dict:
+    """Brakkleggingen slik `_maskintyper()` skriver den: én rad per område
+    i den siste låste uka, og den eldste åpne uka som `neste`."""
+    return {"navn": "Brakklegging per produksjonsområde", "sti": "/fasiten/brakklegging/",
+            "slug": "brakklegging", "avgjorte_uker": avgjorte,
+            "siste": {"uke": "2026-W48", "rader": [{} for _ in range(13)]},
+            "neste": {"uke": "2026-W46", "aapner": neste} if neste else None}
+
+
+def _flater(monkeypatch, i_dag: str, hentet: str | None, publisert: bool = False,
+            typer: list[dict] | None = None):
+    venter = "Har ikke fått svar ennå" if publisert else "Venter på fordelingen"
     d = {"navn": "Havbruksfondet 2026", "sti": "/fasiten/havbruksfondet-2026/",
+         "aar": 2026,
          "forseglinger": [{"dato": "2026-10-12"}, {"dato": "2026-11-09"}],
-         "kommuner": 143, "oppsummert": "Venter på fordelingen" if hentet is None
-         else "9 avgjort: 2 traff, 7 bom",
+         "kommuner": 143, "status": {"publisert": publisert, "lest": False},
+         "oppsummert": venter if hentet is None else "9 har fått svar: 2 traff, 7 bom",
          "fasit": None if hentet is None else {"hentet": hentet}}
-    k2 = {"navn": "Brakklegging per produksjonsområde", "sti": "/fasiten/brakklegging/",
-          "siste": {"uke": "2026-W48"}, "neste": {"uke": "2026-W46", "aapner": "2026-12-28"},
-          "uker_vist": "0 av 12 uker avgjort"}
-    monkeypatch.setattr(nettsted, "bygg_fasiten",
-                        lambda felles: {"havbruksfond": d, "hovedtyper": [k2]})
+    monkeypatch.setattr(nettsted, "bygg_fasiten", lambda felles: {
+        "havbruksfond": d, "hovedtyper": [_k2()] if typer is None else typer})
     monkeypatch.setattr(nettsted, "byggedato", lambda: i_dag)
     monkeypatch.setattr(nettsted, "ukas_endring", lambda uke, felles: None)
     return nettsted.forsideflater(None, None)
+
+
+FONDET = "Hvor stor del av havbruksfondet hver av de 143 kommunene får i 2026."
+BRAKK = "Hver uke låser vi et anslag for brakkleggingen i de 13 produksjonsområdene."
 
 
 def test_havbruksfondet_staar_foerst_til_sju_dager_etter_fasiten(monkeypatch):
     uten = _flater(monkeypatch, "2026-11-23", None)
     assert [f["etikett"] for f in uten] == ["Havbruksfondet 2026",
                                            "Brakklegging per produksjonsområde"]
-    assert uten[0]["tekst"] == ("Andelen for 143 kommuner, forseglet 12.10.2026 og "
-                                "09.11.2026. Venter på fordelingen.")
-    # Hver dato med sin uke: neste fasit gjelder uke 46, ikke den sist
-    # forseglede (16b, rettinger 1).
-    assert uten[1]["tekst"] == ("Sist forseglet: uke 48. Neste fasit: 28.12.2026 "
-                                "(uke 46). 0 av 12 uker avgjort.")
+    # HEINES TEKSTER (R1c), ett avsnitt per linje.
+    assert uten[0]["tekst"] == (
+        FONDET + "\nLåst 12. oktober og 9. november, før fordelingen er publisert.")
+    assert uten[1]["tekst"] == BRAKK + "\nFørste svar kommer 28. desember."
     # Også ved bom: sju dager etter fasiten står det først, så sist.
     assert _flater(monkeypatch, "2026-12-08", "2026-12-01T09:00:00+00:00")[0][
         "etikett"] == "Havbruksfondet 2026"
     etter = _flater(monkeypatch, "2026-12-09", "2026-12-01T09:00:00+00:00")
     assert etter[-1]["etikett"] == "Havbruksfondet 2026"
-    assert etter[-1]["tekst"].endswith("9 avgjort: 2 traff, 7 bom.")
+    # STATUSEN NÅR FORDELINGEN ER KOMMET, som før R1c.
+    assert etter[-1]["tekst"] == (
+        FONDET + "\nLåst 12. oktober og 9. november. 9 har fått svar: 2 traff, 7 bom.")
+
+
+def test_fondet_sier_ikke_foer_fordelingen_naar_den_er_publisert(monkeypatch):
+    """Regnearket er arkivert, men fasiten er ikke kvittert. «Før
+    fordelingen er publisert» ville vært usant den dagen."""
+    [fondet, _brakk] = _flater(monkeypatch, "2026-12-20", None, publisert=True)
+    assert fondet["tekst"] == (
+        FONDET + "\nLåst 12. oktober og 9. november. Har ikke fått svar ennå.")
+
+
+def test_brakkleggingen_sier_foerste_svar_til_en_uke_har_faatt_svar(monkeypatch):
+    def brakk(**k):
+        return _flater(monkeypatch, "2026-11-23", None, typer=[_k2(**k)])[1]["tekst"]
+    assert brakk() == BRAKK + "\nFørste svar kommer 28. desember."
+    assert brakk(avgjorte=1, neste="2027-01-04") == (
+        BRAKK + "\n1 uke har fått svar. Neste: 4. januar.")
+    assert brakk(avgjorte=3, neste="2027-01-18") == (
+        BRAKK + "\n3 uker har fått svar. Neste: 18. januar.")
+    # Ingen åpen uke: ingen dato å love.
+    assert brakk(avgjorte=3, neste=None) == BRAKK + "\n3 uker har fått svar."
+    assert brakk(neste=None) == BRAKK
+
+
+def test_brakkleggingen_velges_paa_navnet_ikke_paa_plassen(monkeypatch):
+    """Setningen gjelder brakkleggingen. En annen hovedtype først skal
+    ikke få den, og uten brakkleggingen står bare fondet."""
+    annen = dict(_k2(), slug="voksne-hunnlus", navn="Voksne hunnlus",
+                 sti="/fasiten/voksne-hunnlus/")
+    flater = _flater(monkeypatch, "2026-11-23", None, typer=[annen, _k2()])
+    assert [f["etikett"] for f in flater] == ["Havbruksfondet 2026",
+                                             "Brakklegging per produksjonsområde"]
+    assert [f["etikett"] for f in _flater(monkeypatch, "2026-11-23", None,
+                                          typer=[annen])] == ["Havbruksfondet 2026"]
+
+
+def test_hver_linje_i_flatene_er_innenfor_avsnittsgrensa(monkeypatch):
+    """Malen skriver ett avsnitt per linje. Sammen er de to setningene i
+    fondsflata over grensa; hver for seg er de under, også med status."""
+    import publiseringsvakt
+    for hentet, publisert in ((None, False), (None, True),
+                              ("2026-12-01T09:00:00+00:00", True)):
+        flater = _flater(monkeypatch, "2026-12-02", hentet, publisert=publisert,
+                         typer=[_k2(avgjorte=12, neste="2027-03-22")])
+        for f in flater:
+            for linje in f["tekst"].split("\n"):
+                assert len(linje) <= publiseringsvakt.AVSNITTSGRENSE, linje
 
 
 # --------------------------------------------------------- tallbåndet
@@ -186,7 +246,7 @@ trenger_bygg = pytest.mark.skipif(
 
 @trenger_bygg
 def test_ingen_anslagstall_paa_forsiden(ekte_maskin):
-    """Forsiden sier hva som er forseglet og når fasiten åpner, aldri hva
+    """Forsiden sier hva som er låst og når svaret kommer, aldri hva
     anslaget var. Hvert anslag og hver referanse med desimaler i
     fasiten.json, slik siden ville skrevet det, står ikke på forsiden."""
     if not ekte_maskin:
@@ -200,4 +260,7 @@ def test_ingen_anslagstall_paa_forsiden(ekte_maskin):
                if isinstance(r[k], float) and r[k] != int(r[k])}
     assert verdier, "fasiten har ingen tall med desimaler; prøven ser ingenting"
     assert sorted(v for v in verdier if v in tekst) == []
-    assert "Neste fasit:" in tekst and "Sist forseglet: uke" in tekst
+    # FLATENE STÅR DER, så prøven over ikke er grønn av at de mangler.
+    # Setningene er de som står hver uke, ikke statusen etter dem.
+    assert "Hver uke låser vi et anslag for brakkleggingen i de " in tekst
+    assert "Hvor stor del av havbruksfondet hver av de " in tekst

@@ -11808,14 +11808,19 @@ def kartpunkter(akva: dict[str, dict[str, str]]) -> tuple[list[dict], list[str],
 
 # HVOR MANGE SETNINGER AV SAMMENDRAGET FORSIDEN VISER.
 #
-# `_sammendrag()` kan returnere fire: ledesetningen, selskapsdata,
-# flest og nest flest. Forsiden tar de tre første — den skal si hva
-# som skjedde, ikke være ukessiden. Den fjerde («Deretter <type> med
-# N») er den som faller, og den er den minst bærende av dem.
+# `_sammendrag()` kan returnere tre: ledesetningen, flest og nest flest.
+# Forsiden tar de to første — den skal si hva som skjedde, ikke være
+# ukessiden. Den tredje («Deretter <type> med N») er den som faller, og
+# den er den minst bærende av dem.
 #
-# Tallet står her og ikke som `[:3]` i malen: et tall i en mal er et
+# TRE TIL 03.12.2026 (R1c). Setningen «N endringer i selskapsdata står
+# for seg på ukessiden.» sto som nummer to og er tatt ut: den sa hvor noe
+# IKKE er, og ukessiden sier det selv over sin egen del. Forsiden viser de
+# samme to setningene som før ved siden av den.
+#
+# Tallet står her og ikke som `[:2]` i malen: et tall i en mal er et
 # tall ingen kan teste.
-FORSIDESETNINGER = 3
+FORSIDESETNINGER = 2
 
 
 def _ledede_typer(uke: dict) -> list[dict]:
@@ -11858,20 +11863,19 @@ def ukas_typer(uke: dict | None, n: int = FORSIDETYPER) -> list[dict]:
 
 
 def _sammendrag(uke: dict | None) -> list[dict]:
-    """Én til fire setninger om uka, generert av tallene.
+    """Én til tre setninger om uka, generert av tallene.
 
-    DOCSTRINGEN SA «én til tre» til 27.09.2026 og var usann: med både
-    selskapsdata og to talltyper blir det fire. Forsiden tar de tre
-    første — se `FORSIDESETNINGER` — og det er DEN begrensningen som er
-    et valg. Denne funksjonen lager alle setningene det er belegg for.
+    Forsiden tar de to første — se `FORSIDESETNINGER` — og det er DEN
+    begrensningen som er et valg. Denne funksjonen lager alle setningene
+    det er belegg for.
 
-    Hver setning er `{"tekst": ..., "brod": bool}`. `brod` er sant for
-    den ene setningen som ikke er ukas sak: selskapsdataene som står for
-    seg. Den sto i samme 29-pikslers overskriftsskrift som de andre og
-    leste da som en hovedsak — og det er nettopp det
-    23.09-beslutningen sier at den ikke er. Flagget er her og ikke en
-    klasse i malen, fordi det er HER det er kjent hvilken setning det
-    gjelder.
+    Hver setning er `{"tekst": ...}`. Til 03.12.2026 (R1c) bar den også
+    `brod`, sant for setningen om selskapsdataene som står for seg. Den
+    setningen er ute, og flagget med den.
+
+    UKA STÅR IKKE I SETNINGEN (R1c): overskriften over sier «Endringer i
+    uke 49, 2026», og uka sto fire ganger i blokka. Tallet har entallsform
+    ved én endring; til 03.12.2026 sto «1 endringer».
 
     ## Hvorfor generert og ikke skrevet
 
@@ -11887,7 +11891,7 @@ def _sammendrag(uke: dict | None) -> list[dict]:
     en vurdering vi ikke har grunnlag for før vi har mer enn fem uker.
     """
     def sak(tekst: str) -> dict:
-        return {"tekst": tekst, "brod": False}
+        return {"tekst": tekst}
 
     if uke is None or not uke["antall"]:
         return [sak("Ingen endringer i registrene denne uka. Alle felt "
@@ -11907,22 +11911,15 @@ def _sammendrag(uke: dict | None) -> list[dict]:
                     "trafikklys denne uka. Alle felt står som de sto "
                     "forrige gang vi spurte.")]
     # TALLET SIER HVA DET TELLER. «38 endringer» alene lar leseren tro
-    # det er alt som skjedde; setningen navngir slagene, og neste
-    # setning sier hvor selskapsdataene ble av.
+    # det er alt som skjedde; linja under navngir slagene. Selskapsdataene
+    # står for seg på ukessiden, og den sier det selv.
     # TO LINJER: tallet, og slagene det teller. Med fem slag ble én setning
     # 125 tegn (tekstreglene: ingen avsnitt over tre linjer på 390 px).
     slag = uke["ledet_slag"]
     setninger = [
-        sak(f"{visningsord.tall(uke['antall'])} endringer observert i "
-            f"{uke['vist']}.\n{slag[:1].upper()}{slag[1:]}.")
+        sak(f"{visningsord.antall(uke['antall'], 'endring', 'endringer')} "
+            f"observert.\n{slag[:1].upper()}{slag[1:]}.")
     ]
-    if uke["antall_egen_del"]:
-        # BRØDTEKST. Setningen sier hvor noe IKKE er, og en henvisning
-        # satt i samme skrift som ukas sak leses som ukas sak.
-        setninger.append({
-            "tekst": (f"{visningsord.tall(uke['antall_egen_del'])} "
-                      f"endringer i selskapsdata står for seg på ukessiden."),
-            "brod": True})
 
     storst = med_tall[0]
     if storst["id"] == "trafikklys":
@@ -12209,8 +12206,13 @@ def _herofoto(felles: Felles) -> dict:
 # (TEKSTEN i 16b, 23.11.2026); tallene, datoene og navnene leses av data.
 #
 # INGEN ANSLAGSTALL PÅ FORSIDEN (regelen fra 10.11.2026): flatene sier
-# hva som er forseglet, når fasiten åpner og hvor mange uker som er
-# avgjort, aldri hva anslaget var.
+# hva som er låst, når svaret kommer og hvor mange uker som har fått
+# svar, aldri hva anslaget var.
+#
+# TEKSTENE I DE TO FØRSTE ER HEINES fra R1c (03.12.2026), i leserens ord.
+# Til da: «Andelen for 143 kommuner, forseglet 12.10.2026 og 09.11.2026.
+# Venter på fordelingen.» og «Sist forseglet: uke 48. Neste fasit:
+# 28.12.2026 (uke 46). 0 av 12 uker har fått svar.»
 
 # DAGENE HAVBRUKSFONDET STÅR FØRST ETTER FASITEN, også ved bom. Telt fra
 # dagen fasiten ble hentet; dag 7 er med.
@@ -12320,30 +12322,49 @@ def forsideflater(felles: Felles, uke: dict | None) -> list[dict]:
 
     HAVBRUKSFONDET STÅR FØRST så lenge fordelingen ikke er kommet, og i
     `FONDET_FORST_DAGER` dager etter fasiten, også ved bom. Så står det
-    sist. Brakkleggingen er den første hovedtypen i fasiten.json; prøvetypen
-    står ikke på forsiden. Uten en endring med navn står ingen tredje
-    flate."""
+    sist. Brakkleggingen er hovedtypen med den slugen i fasiten.json;
+    prøvetypen står ikke på forsiden. Uten en endring med navn står ingen
+    tredje flate.
+
+    TEKSTEN ER TO AVSNITT, skilt med linjeskift: hva som er anslått, og
+    hvor det står nå. Sammen er de over avsnittsgrensa."""
     o = bygg_fasiten(felles)
     d = o["havbruksfond"]
-    datoer = visningsord.liste([visningsord.kortdato(s["dato"]) for s in d["forseglinger"]], "og")
-    status = d["oppsummert"]
+    datoer = visningsord.liste(
+        [visningsord.dagmaaned(s["dato"]) for s in d["forseglinger"]], "og")
+    # TIL FORDELINGEN ER PUBLISERT står det i setningen om låsingen. Når
+    # den er kommet, står statusen der, som til 03.12.2026: «9 har fått
+    # svar: 2 traff, 7 bom».
+    if d["fasit"] or d["status"]["publisert"]:
+        status = d["oppsummert"]
+        laast = f"Låst {datoer}. {status[:1].upper()}{status[1:]}."
+    else:
+        laast = f"Låst {datoer}, før fordelingen er publisert."
     fondet = {"etikett": d["navn"], "url": d["sti"], "endring": None,
-              "tekst": (f"Andelen for {d['kommuner']} kommuner, forseglet {datoer}. "
-                        f"{status[:1].upper()}{status[1:]}.")}
+              "tekst": (f"Hvor stor del av havbruksfondet hver av de "
+                        f"{d['kommuner']} kommunene får i {d['aar']}.\n{laast}")}
     flater = []
-    if o["hovedtyper"]:
-        t = o["hovedtyper"][0]
-        siste, neste = t["siste"], t["neste"]
-        # «SIST FORSEGLET» OG «NESTE FASIT» hver med sin uke: «Uke 48 er
-        # forseglet. Fasiten åpner 28.12.2026.» ble lest som at uke 48
-        # åpner 28.12, mens det er uke 46 som gjør det (16b, rettinger 1).
-        tekst = f"Sist forseglet: uke {int(siste['uke'][-2:])}."
-        if neste:
-            tekst += (f" Neste fasit: {visningsord.kortdato(neste['aapner'])}"
-                      f" (uke {int(neste['uke'][-2:])}).")
-        tekst += f" {t['uker_vist'][:1].upper()}{t['uker_vist'][1:]}."
-        flater.append({"etikett": t["navn"], "url": t["sti"], "tekst": tekst,
-                       "endring": None})
+    # SETNINGEN GJELDER BRAKKLEGGINGEN, så typen velges på slugen og ikke
+    # som «den første»: en annen hovedtype først ville fått feil tekst.
+    if t := next((x for x in o["hovedtyper"] if x["slug"] == "brakklegging"), None):
+        neste = t["neste"]
+        # ANTALLET OMRÅDER leses av den siste låste uka: én rad per område.
+        tekst = (f"Hver uke låser vi et anslag for brakkleggingen i de "
+                 f"{len(t['siste']['rader'])} produksjonsområdene.")
+        # «FØRSTE SVAR KOMMER» til en uke har fått svar, så hvor mange som
+        # har det og når den neste kommer. Datoen er dagen den eldste åpne
+        # uka får svar, som før.
+        if t["avgjorte_uker"]:
+            status = (visningsord.antall(t["avgjorte_uker"], "uke", "uker")
+                      + " har fått svar.")
+            if neste:
+                status += f" Neste: {visningsord.dagmaaned(neste['aapner'])}."
+        elif neste:
+            status = f"Første svar kommer {visningsord.dagmaaned(neste['aapner'])}."
+        else:
+            status = ""
+        flater.append({"etikett": t["navn"], "url": t["sti"], "endring": None,
+                       "tekst": tekst + (f"\n{status}" if status else "")})
     if endring := ukas_endring(uke, felles):
         flater.append({"etikett": "Denne uka i registrene", "tekst": "",
                        "url": f"/endringer/{uke['slug']}/", "endring": endring})
@@ -12448,7 +12469,8 @@ def bygg_forside(felles: Felles) -> dict:
         "snapshots": len(akva_datoer),
         "forste_snapshot": akva_datoer[0] if akva_datoer else "",
         "siste_snapshot": akva_datoer[-1] if akva_datoer else "",
-        "sjekksum": felles.sjekksum,
+        # `sjekksum` STO HER TIL 03.12.2026 (R1c). Forsiden viser den ikke;
+        # den står i «Siter denne uka» på ukessiden.
 
         # ---- kysten ----
         "omraader": omraader,

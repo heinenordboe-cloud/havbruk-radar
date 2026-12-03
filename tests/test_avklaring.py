@@ -185,15 +185,22 @@ def test_uke_48_teller_ikke_skiftet_men_viser_det_blant_de_tekniske():
 @trenger_bygg
 def test_forsiden_har_samme_tall_som_ukesiden():
     """Forsiden viser NYESTE uke. Prøven sto på uke 48 og ble rød 01.12.2026
-    av at uke 49 ble nyeste, ikke av en feil; den leser nyeste uke nå."""
+    av at uke 49 ble nyeste, ikke av en feil; den leser nyeste uke nå.
+
+    UKA STÅR ÉN GANG I UKEBLOKKA fra R1c (03.12.2026): i overskriften.
+    Setningen under sier tallet alene, «47 endringer observert.», så
+    prøven leser uka av overskriften og tallet av setningen."""
     nyeste = max(p.name for p in (NETTSTED / "endringer").iterdir()
                  if re.fullmatch(r"\d{4}-\d{2}", p.name))
     aar, nr = nyeste.split("-")
     uke = re.search(rf"(\d+) endringer? i uke {int(nr)}, {aar}\.",
                     _tekst(_les("endringer", nyeste, "index.html")))
-    forside = _tekst(_les("index.html"))
-    assert uke and (f"{uke.group(1)} endringer observert i uke {int(nr)}, {aar}."
-                    in forside)
+    blokk = re.search(r'<h2 id="uka-tittel">(.*?)</h2>(.*?)</section>',
+                      _les("index.html"), re.S)
+    assert uke and blokk
+    assert _tekst(blokk.group(1)) == f"Endringer i uke {int(nr)}, {aar}"
+    tall = re.findall(r"<p>(\d+) endring(?:er)? observert\.</p>", blokk.group(2))
+    assert tall == [uke.group(1)]
 
 
 @trenger_bygg
