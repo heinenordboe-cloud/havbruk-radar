@@ -250,22 +250,54 @@ def test_typesiden_har_aapne_uker_foerst_og_saa_etter_aapningsdato(konstruert):
     assert "<th scope=\"col\">Status</th>" not in type_.split('id="uke-2026-46"')[0]
 
 
-def test_slik_sjekker_du_oss_ber_om_stempelet_med_blokka(konstruert):
-    """Heines tekst (16b, rettinger 2) på /fasiten/ og typesidene: ukefila,
-    .komplett.ots og den korte summen, opentimestamps.org merket som ekstern,
-    og ingen `--no-bitcoin`, som bare viser blokka."""
+def test_kontroller_selv_ber_om_stempelet_med_blokka(konstruert):
+    """Heines tekst (R1c, 03.12.2026) på /fasiten/ og typesidene, i en
+    lukket <details>: ukefila, .komplett.ots og den korte summen,
+    opentimestamps.org merket som ekstern, og ingen `--no-bitcoin`, som
+    bare viser blokka."""
     for rel in ("fasiten/index.html", "fasiten/brakklegging/index.html"):
         side = (konstruert / rel).read_text("utf-8")
-        seksjon = re.search(r'<section[^>]*id="sjekk".*?</section>', side, re.S).group(0)
+        seksjon = re.search(r'<details[^>]*id="sjekk".*?</details>', side, re.S).group(0)
+        assert not re.search(r"<details[^>]*\bopen\b", seksjon), rel
+        assert _tekst(re.search(r"<summary>.*?</summary>", seksjon, re.S).group(0)) == \
+            "Kontroller selv at anslaget ikke er endret"
         punkt = [_tekst(li) for li in re.findall(r"<li>.*?</li>", seksjon, re.S)]
-        assert punkt[0] == "Last ned 2026-48.yml og stempelet med blokka (2026-48.yml.komplett.ots).", rel
-        assert re.fullmatch(r"shasum -a 256 2026-48\.yml skal gi [0-9a-f]{8}…[0-9a-f]{4}\.",
-                            punkt[1]), punkt[1]
-        assert punkt[2] == ("Dra begge filene inn på opentimestamps.org. Den viser hvilken "
-                            "Bitcoin-blokk stempelet ligger i. Med egen Bitcoin-node: ots verify.")
+        assert punkt[0] == ("Last ned anslaget (2026-48.yml) og stempelet "
+                            "(2026-48.yml.komplett.ots). Stempelet åpnes ikke på maskinen din."), rel
+        assert punkt[1] == ("Gå til opentimestamps.org og dra begge filene inn. Siden viser "
+                            "hvilken Bitcoin-blokk stempelet står i, og dermed at fila fantes "
+                            "senest da.")
+        assert re.fullmatch(r"Med kommandolinje: shasum -a 256 2026-48\.yml skal gi "
+                            r"[0-9a-f]{8}…[0-9a-f]{4}\. Med egen Bitcoin-node: ots verify\.",
+                            punkt[2]), punkt[2]
         assert 'href="/fasiten/2026-48.yml.komplett.ots" download' in seksjon
         assert 'rel="external"' in seksjon and 'aria-label="ekstern side"' in seksjon
         assert "no-bitcoin" not in side, rel
+        # Utenfor den står verken stempel, fingeravtrykk eller nedlasting.
+        utenfor = _main(side).replace(seksjon, "")
+        assert " download" not in utenfor and ".ots" not in utenfor, rel
+        for ord_ in ("Fingeravtrykk", "sha256", "Bitcoin", "opentimestamps", "Stempelet"):
+            assert ord_ not in _tekst(utenfor), (rel, ord_)
+
+
+def test_typesiden_har_les_ukefila_og_hver_uke_i_kontroller_selv(konstruert):
+    """R1c, 1a og 1b: «Les ukefila» åpner ukefila uten `download`, én per
+    uke. Stemplene, fingeravtrykket og blokka for hver uke står i
+    «Kontroller selv»."""
+    side = (konstruert / "fasiten/brakklegging/index.html").read_text("utf-8")
+    main = _main(side)
+    seksjon = re.search(r'<details[^>]*id="sjekk".*?</details>', main, re.S).group(0)
+    uker = re.findall(r'<section[^>]*id="(uke-[^"]+)"', main)
+    les = re.findall(r'<a class="handling" href="(/fasiten/[^"]+\.yml)">Les ukefila</a>',
+                     main.replace(seksjon, ""))
+    assert len(les) == len(uker) >= 3 and len(set(les)) == len(les)
+    rader = re.findall(r"<div>\s*<dt>.*?</div>", seksjon, re.S)
+    assert len(rader) == len(uker)
+    for fil, rad in zip(les, rader):
+        assert f'<a href="{fil}" download>Ukefila</a>' in rad
+        assert f'<a href="{fil}.ots" download>Stempelet</a>' in rad
+        assert re.search(r'data-felt="sha256">[0-9a-f]{64}</code>', rad), rad
+        assert " · forseglet " in _tekst(rad)
 
 
 def test_slik_sjekker_du_oss_bruker_siste_uke_med_blokka(ekte_maskin, monkeypatch):
@@ -421,7 +453,7 @@ def test_portens_bygg_har_en_side_per_type_og_neste_fasit(ekte_maskin):
     for kode in {r["type"] for r in f["anslag"]}:
         assert (NETTSTED / "fasiten" / nettsted.ANSLAGSTYPER[kode]["slug"] / "index.html").exists()
     tekst = _tekst(_main((NETTSTED / "fasiten" / "index.html").read_text("utf-8")))
-    assert "Neste fasit" in tekst and "Slik sjekker du oss" in tekst
+    assert "Neste fasit" in tekst and "Kontroller selv at anslaget ikke er endret" in tekst
     assert ("Nye typer anslag legges bare til etter at de er målt mot enkle referanser, "
             "og registreres og stemples før første forsegling.") in tekst
 

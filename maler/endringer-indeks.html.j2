@@ -32,10 +32,8 @@
     {{ antall(uker|length, "uke", "uker") }} med observerte endringer ·
     {{ antall(totalt, "hendelse", "hendelser") }} til sammen
   </p>
-  <ul class="handlinger" aria-label="Følg">
-    <li><a class="handling" href="/endringer/feed.xml">Følg alle
-      endringer (feed)</a></li>
-  </ul>
+  {#- FEEDEN STÅR IKKE HER fra R1c (03.12.2026): lenka åpnet rå XML.
+      Adressen står under «Følg med» på forsiden og i hodet på siden. #}
   <p class="historikk-forklaring">Hver uke sammenlignes registrene med uka før.
     <strong>Datoen er når vi så endringen.</strong> <a href="/om/#lesing-endringer">Mer</a></p>
   {% if utenfor %}

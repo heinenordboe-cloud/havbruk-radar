@@ -379,7 +379,7 @@ def _bygg_med_fasit(rot: Path) -> Path:
 
 def _filtjener(mappe: Path, overstyr: dict | None = None):
     """En bytehenter som svarer med byggets filer og typen `_headers`
-    oppgir, og ellers det Cloudflare ga en .md 16.11.2026."""
+    oppgir, og ellers det Cloudflare ga en .md uten regel 16.11.2026."""
     overstyr = overstyr or {}
 
     def henter(url):
@@ -404,7 +404,8 @@ def test_et_bygg_uten_fasiten_har_ingen_forseglede_filer(tmp_path):
 
 def test_de_forseglede_filene_leses_av_bygget(tmp_path):
     """Fila og stempelet per forsegling, med summen av fila i bygget.
-    Stemplene har en Content-Type i `_headers`; fila har ingen."""
+    Begge har en Content-Type i `_headers`: stempelet er byte, og fila er
+    tekst som åpnes i nettleseren (R1c, 03.12.2026)."""
     import hashlib
     import havbruksfond
     m = _bygg_med_fasit(tmp_path)
@@ -414,7 +415,8 @@ def test_de_forseglede_filene_leses_av_bygget(tmp_path):
     for f in filer:
         assert f.sha256 == hashlib.sha256((m / f.sti.lstrip("/")).read_bytes()).hexdigest()
         assert f.innholdstype == ("application/octet-stream"
-                                  if f.sti.endswith(".ots") else "")
+                                  if f.sti.endswith(".ots")
+                                  else "text/plain; charset=utf-8")
 
 
 def test_forseglede_filer_som_svarer_som_bygget_er_rene(tmp_path):
@@ -427,7 +429,7 @@ def test_forseglede_filer_som_svarer_som_bygget_er_rene(tmp_path):
                          maalt=maalt) == []
     # Typen for hver fil står igjen, også der den ikke prøves.
     assert sorted(set(maalt.values())) == ["application/octet-stream",
-                                           "text/markdown; charset=utf-8"]
+                                           "text/plain; charset=utf-8"]
     assert len(maalt) == 4
 
 
@@ -473,16 +475,27 @@ def test_et_stempel_servert_som_regneark_er_en_advarsel_ikke_rodt(tmp_path):
     assert royktest.innholdstypeavvik(filer, maalt) == []
 
 
-def test_typen_paa_fila_har_ingenting_aa_avvike_fra(tmp_path):
-    """Fila har ingen regel i `_headers`, så typen er vertens valg. Den
-    måles, og er verken en feil eller et avvik."""
+def test_en_fil_servert_som_markdown_er_en_advarsel_ikke_rodt(tmp_path):
+    """Fila har en regel i `_headers` fra 03.12.2026 (R1c): text/plain, så
+    «Les anslaget» åpnes i nettleseren. Følger ikke verten regelen, svarer
+    den text/markdown som før, og nettleseren laster fila ned. Fila er
+    urørt, så det er en advarsel og ikke rødt; svarer verten som regelen
+    sier, er det ingen avvik."""
     m = _bygg_med_fasit(tmp_path)
     fil = next(f for f in royktest.forseglede(m) if f.sti.endswith(".md"))
+    assert fil.innholdstype == "text/plain; charset=utf-8"
     data = (m / fil.sti.lstrip("/")).read_bytes()
     maalt = {}
-    henter = _filtjener(m, {fil.sti: (200, {"content-type": "text/plain"}, data)})
+    henter = _filtjener(m, {fil.sti: (
+        200, {"content-type": "text/markdown; charset=utf-8"}, data)})
     assert royktest.sjekk_forseglet("https://x.test", fil, henter, maalt) == []
-    assert maalt == {fil.sti: "text/plain"}
+    assert maalt == {fil.sti: "text/markdown; charset=utf-8"}
+    assert royktest.innholdstypeavvik([fil], maalt) == [
+        f"{fil.sti}: Content-Type er «text/markdown; charset=utf-8», bygget "
+        f"oppgir «text/plain; charset=utf-8»"]
+    maalt = {}
+    assert royktest.sjekk_forseglet("https://x.test", fil, _filtjener(m), maalt) == []
+    assert maalt == {fil.sti: "text/plain; charset=utf-8"}
     assert royktest.innholdstypeavvik([fil], maalt) == []
 
 
@@ -582,4 +595,4 @@ def test_main_sender_de_forseglede_filene_til_runden(monkeypatch, tmp_path, caps
     rader = sammendrag.read_text("utf-8").splitlines()
     assert (f"| `{stempel.sti}` | urørt, {REGNEARKMAL} (bygget oppgir "
             f"application/octet-stream) |") in rader
-    assert sum("urørt, text/markdown; charset=utf-8 |" in r for r in rader) == 2
+    assert sum("urørt, text/plain; charset=utf-8 |" in r for r in rader) == 2

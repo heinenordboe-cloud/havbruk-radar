@@ -16,22 +16,30 @@
 {%- else %}{{ p.status }}{% endif -%}
 {%- endmacro %}
 
-{# SLIK SJEKKER DU OSS, på én forseglet fil (16b, rettinger 2): fila,
-   stempelet MED BLOKKA og summen. /fasiten/, typesidene og havbruksfondets
-   side bruker denne makroen.
+{# KONTROLLER SELV AT ANSLAGET IKKE ER ENDRET (R1c, 03.12.2026): én lukket
+   <details> nederst på hver side under /fasiten/. Til da sto «Slik sjekker
+   du oss» åpent, og fingeravtrykket, Bitcoin-blokka og stemplene sto ved
+   hver forsegling. BRIEF: «Detaljer ligger bak <details>: hash, stempel,
+   metode». Ingenting er tatt bort; alt står her, ett klikk unna.
 
-   Til 16b sto «ots verify sjekker mot Bitcoin. Uten egen node: ots
-   --no-bitcoin verify». MÅLT 23.11.2026 med ots 0.7.2: `--no-bitcoin`
-   skriver blokka og merkleroten og sjekker IKKE stempelet mot Bitcoin, og
-   `ots verify` stopper med «Could not connect to Bitcoin node» uten en
-   lokal node. Linja lovet mer enn den gjorde. opentimestamps.org viser
-   blokka stempelet ligger i (målt for havbruksfondet 10.11.2026).
+   DE TRE PUNKTENE ER HEINES ORDRETT (R1c). Et punkt over 110 tegn står i
+   flere avsnitt i samme punkt, delt mellom setningene; ordene er uendret.
+   Første setning deles i tillegg foran «og» når filnavnene er lange
+   (havbruksfondet).
 
    `stempel` er stempelet med blokka: `.komplett.ots` for en ukefil, `.ots`
-   for havbruksfondet, der blokka står i selve `.ots`-fila. Teksten er
-   Heines ordrett. Tredje linje er 130 tegn, og står i to avsnitt foran
-   «Med egen» (110-grensa); ordene er uendret. Første linje deles på samme
-   måte foran «og» når filnavnene er lange (havbruksfondet: 127 tegn).
+   for havbruksfondet, der blokka står i selve `.ots`-fila. MÅLT 23.11.2026
+   med ots 0.7.2: `ots verify` stopper uten en lokal Bitcoin-node, og
+   opentimestamps.org viser blokka stempelet står i (målt for
+   havbruksfondet 10.11.2026).
+
+   `caller()` er lista over hver forsegling på siden: tidspunktet,
+   Bitcoin-blokka, hele fingeravtrykket og filene. BARE HER har en lenke
+   til en forseglet fil eller et stempel `download`: et stempel åpnes ikke
+   i en nettleser, og fila skal ned urørt for at summen skal stemme.
+
+   ANKERET #sjekk ER BEHOLDT, og står nå på <details>. kystloggen.js åpner
+   den når adressen peker dit.
 
    Lenken til opentimestamps.org er den eneste lenka ut av nettstedet i
    <main> på disse sidene, og er merket som ekstern: `rel="external"` og
@@ -45,22 +53,24 @@
 <span class="uten-brudd"><a href="{{ url }}" rel="external">{{ tekst }}<svg class="ekstern-pil" role="img" aria-label="ekstern side" viewBox="0 0 12 12" width="12" height="12" focusable="false"><path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></a>{{ etter }}</span>
 {%- endmacro %}
 
-{% macro sjekk(fil, stempel, sha256, mappe, klasse="") %}
+{% macro kontroll(fil, stempel, sha256, mappe, klasse="") %}
 {% set lang = (fil ~ stempel)|length > 60 %}
-<section class="fasit-sjekk{% if lang %} fasit-sjekk--lang{% endif %}{% if klasse %} {{ klasse }}{% endif %}" id="sjekk" aria-labelledby="sjekk-tittel">
-  <h2 id="sjekk-tittel">Slik sjekker du oss</h2>
+<details class="tallboks fasit-kontroll{% if lang %} fasit-kontroll--lang{% endif %}{% if klasse %} {{ klasse }}{% endif %}" id="sjekk">
+  <summary><h2 id="sjekk-tittel">Kontroller selv at anslaget ikke er endret</h2></summary>
   <ol>
-    {% if lang %}
-    <li><p>Last ned <a href="{{ mappe }}{{ fil }}" download><code>{{ fil }}</code></a></p>
-      <p>og stempelet med blokka (<a href="{{ mappe }}{{ stempel }}" download><code>{{ stempel }}</code></a>).</p></li>
-    {% else %}
-    <li>Last ned <a href="{{ mappe }}{{ fil }}" download><code>{{ fil }}</code></a> og stempelet med blokka
-      (<a href="{{ mappe }}{{ stempel }}" download><code>{{ stempel }}</code></a>).</li>
-    {% endif %}
-    <li><code>shasum -a 256 {{ fil }}</code> skal gi
-      <code class="tall-mono">{{ sha256[:8] }}…{{ sha256[-4:] }}</code>.</li>
-    <li><p>Dra begge filene inn på {{ ekstern("https://opentimestamps.org/", "opentimestamps.org", ".") }} Den viser hvilken Bitcoin-blokk stempelet ligger i.</p>
+    <li>
+      {%- if lang %}<p>Last ned anslaget (<a href="{{ mappe }}{{ fil }}" download><code>{{ fil }}</code></a>)</p>
+      <p>og stempelet (<a href="{{ mappe }}{{ stempel }}" download><code>{{ stempel }}</code></a>).</p>
+      {%- else %}<p>Last ned anslaget (<a href="{{ mappe }}{{ fil }}" download><code>{{ fil }}</code></a>) og stempelet
+        (<a href="{{ mappe }}{{ stempel }}" download><code>{{ stempel }}</code></a>).</p>
+      {%- endif %}
+      <p>Stempelet åpnes ikke på maskinen din.</p></li>
+    <li><p>Gå til {{ ekstern("https://opentimestamps.org/", "opentimestamps.org") }} og dra begge filene inn.</p>
+      <p>Siden viser hvilken Bitcoin-blokk stempelet står i, og dermed at fila fantes senest da.</p></li>
+    <li><p>Med kommandolinje: <code>shasum -a 256 {{ fil }}</code> skal gi
+      <code class="tall-mono">{{ sha256[:8] }}…{{ sha256[-4:] }}</code>.</p>
       <p>Med egen Bitcoin-node: <code>ots verify</code>.</p></li>
   </ol>
-</section>
+  {{ caller() }}
+</details>
 {% endmacro %}

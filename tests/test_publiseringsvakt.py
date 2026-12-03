@@ -644,6 +644,29 @@ def test_en_forseglet_kopi_nettstedet_serverer_er_ikke_en_reposti():
         assert [f.slag for f in vakt.repostier(f"<p>{annen}</p>", "x.html")] == ["reposti"], annen
 
 
+def test_vertsfilene_bygget_skriver_har_ingen_reposti(tmp_path, monkeypatch):
+    """`_headers` slik bygget skriver den, gjennom de samme prøvene porten
+    gir en tekstfil. FEILEN FRA 03.12.2026: regelen som gir lisensfila for
+    kartgrunnlaget text/plain, nevner den ved navn, og porten stoppet
+    bygget på «_headers: reposti». Enhetsprøvene var grønne; ingen av dem
+    leste fila bygget skriver."""
+    import nettsted
+    nettsted.skriv_vertsfiler(tmp_path)
+    hoder = (tmp_path / "_headers").read_text(encoding="utf-8")
+    assert "/naturalearth-LICENSE.md" in hoder and "/fasiten/*.md" in hoder
+    assert vakt._hygiene(hoder, "_headers") == []
+    # Navnene vakten slipper, er filene nettstedet legger i rota.
+    assert vakt.SERVERT_I_ROTA == {n for n in nettsted.GEOFILER if n.endswith(".md")}
+    # Laget med vilje: en regel for en fil som ikke serveres, feller.
+    med = hoder + "\n/docs/ARKITEKTUR.md\n  Content-Type: text/plain; charset=utf-8\n"
+    assert [f.slag for f in vakt._hygiene(med, "_headers")] == ["reposti"]
+    assert [f.slag for f in vakt.repostier("<p>naturalearth-LISENS.md</p>", "x.html")] == ["reposti"]
+    # Og slik sto det da porten stoppet: uten navnet i vakten er fila et funn.
+    monkeypatch.setattr(vakt, "SERVERT_I_ROTA", frozenset())
+    funn = vakt._hygiene(hoder, "_headers")
+    assert [(f.slag, f.utdrag) for f in funn] == [("reposti", "«naturalearth-LICENSE.md»")]
+
+
 def test_produksjon_uten_kontaktadresse_feller_porten(tmp_path,
                                                       snapshotmappe):
     """En side som ber om rettelser uten å oppgi hvor, er verre enn en

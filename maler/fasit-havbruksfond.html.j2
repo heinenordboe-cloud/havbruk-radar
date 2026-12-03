@@ -28,7 +28,7 @@
    INGEN LENKE TIL KODREPOET i innholdet, og ingen «pakke 1» og «pakke 2»:
    det er våre ord. Hardt mellomrom mellom tall og enhet, som ellers. #}
 {% extends "base.html.j2" %}
-{% from "fasit-felles.html.j2" import utfall, sjekk %}
+{% from "fasit-felles.html.j2" import utfall, kontroll %}
 
 {% block toppinnhold %}
 <div data-pagefind-body class="ark sidehode">
@@ -42,21 +42,20 @@
 </div>
 {% endblock %}
 
-{# FILA OG STEMPELET for én forsegling: summen i sin helhet, så den kan
-   holdes mot `shasum -a 256`, og de to nedlastingene. `hva` er lenketeksten
-   til fila. #}
-{% macro segl(s, hva) %}
-  <p class="fasit-segl">Fingeravtrykk (sha256):
-    <code class="tall-mono fasit-sum" data-felt="sha256">{{ s.sha256 }}</code></p>
-  <ul class="handlinger fasit-filer" aria-label="Fila og stempelet forseglet {{ s.dato|kortdato }}">
-    <li><a class="handling" href="{{ s.fil }}" download>{{ hva }}</a></li>
-    <li><a class="handling" href="{{ s.ots }}" download>Stempelet</a></li>
+{# FILA, TIL Å LESE (R1c, 1a). Knappen åpner kopien av den forseglede fila
+   som tekst i nettleseren: ingen `download`, og `_headers` gir den
+   text/plain. Til 03.12.2026 het knappen «Anslaget» og lastet ned en .md,
+   som en vanlig PC ikke har noe program for; ved siden av sto «Stempelet»,
+   en .ots. Stempelet, fingeravtrykket og Bitcoin-blokka står nå i
+   «Kontroller selv» nederst på siden, og bare der. `hva` er lenketeksten. #}
+{% macro les(s, hva) %}
+  <ul class="handlinger fasit-filer" aria-label="Fila forseglet {{ s.dato|kortdato }}">
+    <li><a class="handling" href="{{ s.fil }}">{{ hva }}</a></li>
   </ul>
 {% endmacro %}
 
 {% macro overskrift(s) -%}
 Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
-{%- if s.blokk %} · Bitcoin-blokk {{ s.blokk }}{% endif %}
 {%- endmacro %}
 
 {% block innhold %}
@@ -87,9 +86,9 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
   {% endif %}
 </div>
 
-<ul class="handlinger" aria-label="Andelene, sjekk og sitering">
+<ul class="handlinger" aria-label="Andelene, kontroll og sitering">
   <li><a class="handling" href="/kommune/">Andelen for hver kommune</a></li>
-  <li><a class="handling" href="#sjekk">Slik sjekker du oss</a></li>
+  <li><a class="handling" href="#sjekk">Kontroller selv</a></li>
   <li><a class="handling" href="#siter">Siter</a></li>
 </ul>
 </div>
@@ -97,7 +96,7 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
 {# ---------------------------------------------------------------- 1
    DEN FØRSTE FORSEGLINGEN: én påstand om alle andelene. #}
 {% set s = d.forseglinger[0] %}
-{# BRED SKJERM (16b, 4): påstanden til venstre, fila og stempelet til
+{# BRED SKJERM (16b, 4): påstanden til venstre, knappen til fila til
    høyre fra 1100 px (`.fasit-rad`). Teksten er uendret. #}
 <section class="ark seksjon fasit-blokk fasit-rad" id="{{ s.anker }}" aria-labelledby="{{ s.anker }}-tittel">
 <div class="fasit-innhold">
@@ -119,7 +118,7 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
     <span data-felt="utfall">{{ d.p1.status }}</span>{% endif %}</p>
 </div>
 <div class="fasit-seglkolonne">
-  {{ segl(s, "Anslaget") }}
+  {{ les(s, "Les anslaget") }}
 </div>
 </section>
 
@@ -204,18 +203,35 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
   <p>Ved uenighet gjelder den forseglede fila.</p>
 </div>
 <div class="fasit-seglkolonne">
-  {{ segl(s, "Påstandene") }}
+  {{ les(s, "Les påstandene") }}
 </div>
 </section>
 
 {# ---------------------------------------------------------------- 3
-   SLIK SJEKKER DU OSS, på den siste forseglingen, med samme makro og
-   tekst som /fasiten/ og typesidene (16b, rettinger 2). MÅLT 10.11.2026
-   med Playwright: opentimestamps.org verifiserer begge filene med sin
-   .ots, og viser blokkene i overskriftene over. Blokka står i selve
-   .ots-fila her; det er den som er «stempelet med blokka». #}
+   KONTROLLER SELV, lukket (R1c, 1b). De tre punktene gjelder den siste
+   forseglingen, med samme makro og tekst som /fasiten/ og typesidene.
+   Under dem står hver forsegling med tidspunktet, Bitcoin-blokka, hele
+   fingeravtrykket og de to nedlastingene; til 03.12.2026 sto de ved hver
+   blokk over. MÅLT 10.11.2026 med Playwright: opentimestamps.org
+   verifiserer begge filene med sin .ots, og viser disse blokkene. Blokka
+   står i selve .ots-fila her. #}
 {% set siste = d.forseglinger[-1] %}
-{{ sjekk(siste.fil, siste.ots, siste.sha256, "", "ark seksjon") }}
+<div class="ark">
+{% call kontroll(siste.fil, siste.ots, siste.sha256, "") %}
+  <dl class="bevisliste fasit-forseglinger">
+    {% for s in d.forseglinger %}
+    <div>
+      <dt>Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
+        {%- if s.blokk %} · Bitcoin-blokk {{ s.blokk }}{% endif %}</dt>
+      <dd>Fingeravtrykk (sha256):
+        <code class="tall-mono fasit-sum" data-felt="sha256">{{ s.sha256 }}</code></dd>
+      <dd><a href="{{ s.fil }}" download>{{ "Anslaget" if loop.first else "Påstandene" }}</a> ·
+        <a href="{{ s.ots }}" download>Stempelet</a></dd>
+    </div>
+    {% endfor %}
+  </dl>
+{% endcall %}
+</div>
 
 <section class="ark seksjon" id="siter" aria-labelledby="siter-tittel">
   <div class="siterboks">

@@ -549,31 +549,34 @@ def test_ingen_pakke_paa_kommunesidene():
 
 
 @trenger_bygg
-def test_slik_sjekker_du_oss_staar_paa_fasitsiden_ikke_paa_oversikten():
+def test_kontroller_selv_staar_paa_fasitsiden_ikke_paa_oversikten():
     """De tre linjene flyttet 16.11.2026 til siden med filene og stemplene
     de handler om (tests/test_fasiten.py holder teksten). På oversikten
-    står linja med lenken, og ankeret #sjekk er beholdt."""
+    står linja med lenken, og ankeret #sjekk er beholdt. Fra R1c
+    (03.12.2026) står de i en lukket <details>, «Kontroller selv»."""
     side = (NETTSTED / "kommune" / "index.html").read_text("utf-8")
     assert "Slik sjekker du oss" not in _avsnitt(_main(side))
+    assert "Kontroller selv" not in _avsnitt(_main(side))
     assert "opentimestamps.org" not in _main(side)
     assert 'id="sjekk"' in side
     fasit = (NETTSTED / "fasiten" / "havbruksfondet-2026" / "index.html").read_text("utf-8")
-    seksjon = re.search(r'<section[^>]*id="sjekk".*?</section>', fasit, re.S).group(0)
-    # Heines tekst (16b, rettinger 2). En linje over 110 tegn står i to
-    # avsnitt i samme punkt; hvert avsnitt holder grensa.
+    seksjon = re.search(r'<details[^>]*id="sjekk".*?</details>', fasit, re.S).group(0)
+    # Heines tekst (R1c). Et punkt over 110 tegn står i flere avsnitt i
+    # samme punkt; hvert avsnitt holder grensa.
     fil = "havbruksfondet-2026-forseglet-2026-11-09.md"
     avsnitt = [_avsnitt(p) for p in re.findall(r"<p>.*?</p>", seksjon, re.S)]
     assert avsnitt == [
-        f"Last ned {fil}", f"og stempelet med blokka ({fil}.ots).",
-        "Dra begge filene inn på opentimestamps.org. Den viser hvilken "
-        "Bitcoin-blokk stempelet ligger i.",
+        f"Last ned anslaget ({fil})", f"og stempelet ({fil}.ots).",
+        "Stempelet åpnes ikke på maskinen din.",
+        "Gå til opentimestamps.org og dra begge filene inn.",
+        "Siden viser hvilken Bitcoin-blokk stempelet står i, og dermed at fila "
+        "fantes senest da.",
+        f"Med kommandolinje: shasum -a 256 {fil} skal gi ccb451bd…01a0.",
         "Med egen Bitcoin-node: ots verify."]
-    assert _avsnitt(re.findall(r"<li>.*?</li>", seksjon, re.S)[1]).startswith(
-        f"shasum -a 256 {fil} skal gi ccb451bd…01a0")
+    assert all(len(a) <= 110 for a in avsnitt), [len(a) for a in avsnitt]
     assert "no-bitcoin" not in seksjon
     assert re.search(r'<a href="https://opentimestamps.org/" rel="external">opentimestamps.org'
                      r'<svg[^>]*aria-label="ekstern side"', seksjon)
-    assert all(len(l) <= 110 for l in avsnitt)
 
 
 @trenger_bygg

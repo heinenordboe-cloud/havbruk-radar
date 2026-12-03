@@ -24,6 +24,7 @@ import pytest
 import havbruksfond as h
 import nettsted
 import publiseringsvakt as v
+import royktest
 
 # SUMMENE SOM BLE FORSEGLET. Den første står i .ots-fila fra 12.10.2026,
 # den andre i den fra 09.11.2026.
@@ -282,9 +283,6 @@ def test_stemplene_treffes_av_noeyaktig_en_content_type(bygg):
     assert v.innholdstypefunn(bygg) == []
     regler = dict(v._hoderegler(hoder.read_text(encoding="utf-8")))
     assert regler["/fasiten/*.ots"] == {"content-type": "application/octet-stream"}
-    # Fila ved siden av har ingen regel: Cloudflare svarer text/markdown
-    # med tegnsett selv (MÅLT 16.11.2026).
-    assert not [m for m in regler if m.endswith(".md")]
 
     uten = hoder.read_text(encoding="utf-8").replace(
         "/fasiten/*.ots\n  Content-Type: application/octet-stream\n", "")
@@ -292,6 +290,29 @@ def test_stemplene_treffes_av_noeyaktig_en_content_type(bygg):
     hoder.write_text(uten, encoding="utf-8")
     assert sorted(f.fil for f in v.innholdstypefunn(bygg)) == [
         f"{MAPPE}/{NAVN['2026-10-12']}.ots", f"{MAPPE}/{NAVN['2026-11-09']}.ots"]
+
+
+def test_de_forseglede_filene_serveres_som_tekst(bygg):
+    """R1c, 1a: «Les anslaget» åpner fila i nettleseren. Uten regel svarer
+    Cloudflare text/markdown (MÅLT 16.11.2026 og 03.12.2026), og fila
+    lastes ned til en maskin som ikke har program for den. Regelen treffer
+    fila og ikke stempelet ved siden av, og uten den feller porten bygget."""
+    hoder = nettsted.skriv_vertsfiler(bygg)
+    regler = dict(v._hoderegler(hoder.read_text(encoding="utf-8")))
+    assert regler["/fasiten/*.md"] == {"content-type": "text/plain; charset=utf-8"}
+    assert [m for m in regler if m.endswith(".md")] == [
+        "/fasiten/*.md", "/naturalearth-LICENSE.md"]
+    for dato in SEGL:
+        fil = f"/{MAPPE}/{NAVN[dato]}"
+        assert royktest.innholdstype(bygg, fil) == "text/plain; charset=utf-8"
+        assert royktest.innholdstype(bygg, fil + ".ots") == "application/octet-stream"
+
+    uten = hoder.read_text(encoding="utf-8").replace(
+        "/fasiten/*.md\n  Content-Type: text/plain; charset=utf-8\n", "")
+    assert uten != hoder.read_text(encoding="utf-8")
+    hoder.write_text(uten, encoding="utf-8")
+    assert sorted(f.fil for f in v.innholdstypefunn(bygg)) == [
+        f"{MAPPE}/{NAVN['2026-10-12']}", f"{MAPPE}/{NAVN['2026-11-09']}"]
 
 
 # ------------------------------------------------- mot portens bygg
@@ -366,15 +387,15 @@ TEKSTEN = [
     "Fordelingen for 2026 er ikke publisert ennå. Andelen sier hvor stor del av "
     "utbetalingen hver kommune får, ikke hvor mye. Beløpet avhenger av hva "
     "staten har fått inn, og det anslår vi ikke.",
-    "Forseglet 12.10.2026 · Bitcoin-blokk 971138",
+    "Forseglet 12.10.2026",
     "Andelen for hver av de 143 kommunene og 8 fylkeskommunene, regnet ut fra "
     "registeret 31.08 og 07.09.2026.",
     "Påstanden: Alle ligger innenfor 0,05 prosentpoeng av Fiskeridirektoratets andel.",
     "Feil hvis: én kommune eller fylkeskommune bommer med mer, kommunene ikke er "
     "de samme 143, eller noen kommune får en ekstra del for ny kapasitet.",
     "Konfidens 75 % · Venter på fordelingen",
-    f"Fingeravtrykk (sha256): {SEGL['2026-10-12']} Anslaget Stempelet",
-    "Forseglet 09.11.2026 · Bitcoin-blokk 975211",
+    "Les anslaget",
+    "Forseglet 09.11.2026",
     "Ni skarpere påstander, som hver kan avgjøres for seg.",
     "Nr. Påstanden Konfidens Status",
     "1 De 89 kommunene der ingenting er endret siden 2025, har samme MTB som i "
@@ -397,16 +418,25 @@ TEKSTEN = [
     "Konfidensen er hvor sikre vi var da vi forseglet. En påstand på 35 % skal "
     "bomme oftere enn den treffer.",
     "Ved uenighet gjelder den forseglede fila.",
-    f"Fingeravtrykk (sha256): {SEGL['2026-11-09']} Påstandene Stempelet",
-    "Slik sjekker du oss",
-    # Heines tekst fra 16b, rettinger 2, på den siste forseglingen: fila,
-    # stempelet med blokka (.ots, der blokka står) og den korte summen.
-    f"Last ned {NAVN['2026-11-09']} og stempelet med blokka ({NAVN['2026-11-09']}.ots).",
-    f"shasum -a 256 {NAVN['2026-11-09']} skal gi "
-    f"{SEGL['2026-11-09'][:8]}…{SEGL['2026-11-09'][-4:]}.",
-    "Dra begge filene inn på opentimestamps.org. Den viser hvilken Bitcoin-blokk "
-    "stempelet ligger i.",
+    "Les påstandene",
+    # «KONTROLLER SELV», lukket (R1c, 03.12.2026). De tre punktene er Heines
+    # ordrett, på den siste forseglingen: fila, stempelet (.ots, der blokka
+    # står) og den korte summen. Et punkt står i flere avsnitt på siden
+    # (110-grensa); her er det én linje, for det er ordene som er godkjent.
+    "Kontroller selv at anslaget ikke er endret",
+    f"Last ned anslaget ({NAVN['2026-11-09']}) og stempelet ({NAVN['2026-11-09']}.ots). "
+    "Stempelet åpnes ikke på maskinen din.",
+    "Gå til opentimestamps.org og dra begge filene inn. Siden viser hvilken "
+    "Bitcoin-blokk stempelet står i, og dermed at fila fantes senest da.",
+    f"Med kommandolinje: shasum -a 256 {NAVN['2026-11-09']} skal gi "
+    f"{SEGL['2026-11-09'][:8]}…{SEGL['2026-11-09'][-4:]}. "
     "Med egen Bitcoin-node: ots verify.",
+    # Under punktene: hver forsegling med blokka, hele fingeravtrykket og
+    # de to nedlastingene. Til 03.12.2026 sto de ved hver blokk over.
+    f"Forseglet 12.10.2026 · Bitcoin-blokk 971138 Fingeravtrykk (sha256): "
+    f"{SEGL['2026-10-12']} Anslaget · Stempelet",
+    f"Forseglet 09.11.2026 · Bitcoin-blokk 975211 Fingeravtrykk (sha256): "
+    f"{SEGL['2026-11-09']} Påstandene · Stempelet",
 ]
 
 
@@ -523,14 +553,26 @@ def test_ingen_lenke_til_kodrepoet_og_ingen_interne_ord(fasitsider):
 
 
 def test_lenkene_gaar_til_fila_og_stempelet_ved_siden_av(fasitsider):
-    """«Anslaget», «Påstandene» og «Stempelet» er nedlastinger av kopiene i
-    samme mappe, og kopiene er de forseglede."""
+    """«Les anslaget» og «Les påstandene» åpner kopiene i samme mappe, uten
+    `download` (R1c, 1a). Nedlastingene av fila og stempelet står bare i
+    «Kontroller selv», som er lukket, og kopiene er de forseglede."""
     main = _main((fasitsider / SIDE).read_text("utf-8"))
-    lenker = re.findall(r'<a class="handling" href="([^"]+)" download>([^<]+)</a>', main)
+    les = re.findall(r'<a class="handling" href="([^"]+)">(Les [^<]+)</a>', main)
+    assert les == [(NAVN["2026-10-12"], "Les anslaget"),
+                   (NAVN["2026-11-09"], "Les påstandene")]
+    kontroll = re.search(r'<details[^>]*id="sjekk".*?</details>', main, re.S).group(0)
+    assert not re.search(r"<details[^>]*\bopen\b", kontroll)
+    utenfor = main.replace(kontroll, "")
+    assert " download" not in utenfor and ".ots" not in utenfor
+    for ord_ in ("Fingeravtrykk", "sha256", "Bitcoin", "opentimestamps", "Stempelet"):
+        assert ord_ not in _tekst(utenfor.split('id="siter"')[0]), ord_
+    lenker = re.findall(r'<a href="([^"]+)" download>(?:<code>)?([^<]+)', kontroll)
     assert lenker == [
+        (NAVN["2026-11-09"], NAVN["2026-11-09"]),
+        (NAVN["2026-11-09"] + ".ots", NAVN["2026-11-09"] + ".ots"),
         (NAVN["2026-10-12"], "Anslaget"), (NAVN["2026-10-12"] + ".ots", "Stempelet"),
         (NAVN["2026-11-09"], "Påstandene"), (NAVN["2026-11-09"] + ".ots", "Stempelet")]
-    for (navn, _), dato in zip(lenker, ("2026-10-12", "2026-10-12", "2026-11-09", "2026-11-09")):
+    for (navn, _), dato in zip(lenker[2:], ("2026-10-12", "2026-10-12", "2026-11-09", "2026-11-09")):
         data = (fasitsider / MAPPE / navn).read_bytes()
         sum_ = h.ots_sum(data) if navn.endswith(".ots") else hashlib.sha256(data).hexdigest()
         assert sum_ == SEGL[dato], navn

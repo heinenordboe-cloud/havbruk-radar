@@ -18,7 +18,7 @@
    Den siste setningen er Heines ordrett fra 16b (1h): 117 tegn, delt i
    to avsnitt foran «og» med ordene uendret (110-grensa). #}
 {% extends "base.html.j2" %}
-{% from "fasit-felles.html.j2" import sjekk %}
+{% from "fasit-felles.html.j2" import kontroll %}
 
 {% block toppinnhold %}
 <div data-pagefind-body class="ark sidehode">
@@ -65,18 +65,23 @@
 
 {% block innhold %}
 <div class="ark fasit-oversikt">
-{# BRED SKJERM (16b, 4): «Slik sjekker du oss» står til høyre for
-   overskriften og neste fasit fra 1100 px, tabellene under over hele
-   arket. På smal skjerm står den etter neste fasit. #}
+{# BRED SKJERM (16b, 4): neste fasit står til høyre for overskriften fra
+   1100 px, tabellene under over hele arket. På smal skjerm står den
+   etter ingressen, i markupens rekkefølge.
+
+   «KONTROLLER SELV» STÅR NEDERST, lukket (R1c, 1b). Til 03.12.2026 sto
+   «Slik sjekker du oss» åpent i den høyre kolonnen, og neste fasit under
+   ingressen. Uten noe til høyre var en tredel av arket tomt over bretten
+   på 1440 (MÅLT 03.12.2026: 32,5 %, mot 2,4 % før). #}
 <div class="fasit-rad fasit-rad--hode">
 <div class="fasit-innhold">
 <h1>Fasiten</h1>
 <div class="fasit-ingress">
   <p>Anslag vi har forseglet før svaret var kjent, og hvordan det gikk.</p>
 </div>
-
+</div>
 {% if o.neste %}
-<section class="fasit-neste" aria-labelledby="neste-tittel">
+<section class="fasit-neste fasit-seglkolonne" aria-labelledby="neste-tittel">
   <h2 class="etikett" id="neste-tittel">Neste fasit</h2>
   {% for g in o.neste.grupper %}
   <p><time datetime="{{ o.neste.dato }}">{{ o.neste.dato|kortdato }}</time> ·
@@ -84,12 +89,6 @@
     {{ antall(g.antall, "påstand", "påstander") }}</p>
   {% endfor %}
 </section>
-{% endif %}
-</div>
-{% if o.sjekk %}
-<aside class="fasit-seglkolonne" aria-label="Slik sjekker du oss">
-{{ sjekk(o.sjekk.fil, o.sjekk.komplett, o.sjekk.sha256, "/fasiten/") }}
-</aside>
 {% endif %}
 </div>
 
@@ -121,5 +120,12 @@
   <p>Nye typer anslag legges bare til etter at de er målt mot enkle referanser,</p>
   <p>og registreres og stemples før første forsegling.</p>
 </div>
+
+{# KONTROLLER SELV, lukket (R1c, 1b): de tre punktene på den siste uka
+   som har stempelet med blokka. Hver uke og hver forsegling står med
+   fingeravtrykket og filene på siden for typen. #}
+{% if o.sjekk %}
+{% call kontroll(o.sjekk.fil, o.sjekk.komplett, o.sjekk.sha256, "/fasiten/") %}{% endcall %}
+{% endif %}
 </div>
 {% endblock %}

@@ -1328,10 +1328,26 @@ def _serverte_md() -> frozenset[str]:
     ligger ved siden av siden, og «Slik sjekker du oss» ber leseren laste
     ned fila og regne summen av den ved navn. Navnene leses av registeret
     `forseglingsfunn()` holder kopiene mot, ikke av et mønster, så et annet
-    `.md`-navn i teksten feller prøven som før."""
+    `.md`-navn i teksten feller prøven som før.
+
+    OG LISENSFILA I ROTA (`SERVERT_I_ROTA`), fra R1c."""
     import havbruksfond as h
-    return frozenset(Path(k["sti"]).name for k in h.forseglede_kopier()
-                     if not k["ots"])
+    return SERVERT_I_ROTA | frozenset(Path(k["sti"]).name
+                                      for k in h.forseglede_kopier() if not k["ots"])
+
+
+# LISENSFILA FOR KARTGRUNNLAGET ligger i rota på nettstedet
+# (`nettsted.GEOFILER`), og /om/ lenker til den. Fra R1c (03.12.2026) står
+# navnet også i `_headers`: regelen som gir den text/plain, så den åpnes
+# som tekst og ikke lastes ned. Porten felte bygget på det samme dag
+# («_headers: reposti — naturalearth-LICENSE.md»). Leseren kan åpne fila;
+# det er spørsmålet prøven stiller.
+#
+# NAVNET STÅR HER, ikke som et mønster og ikke lest av nettsted.py: vakten
+# stoler ikke på generatoren den vokter. tests/test_publiseringsvakt.py
+# holder det mot `nettsted.GEOFILER`, så en ny fil der ikke slipper uten
+# at noen har skrevet den inn her.
+SERVERT_I_ROTA = frozenset({"naturalearth-LICENSE.md"})
 
 
 # SKRIPT OG STILARK BÆRER SINE EGNE KOMMENTARER UT, og en kommentar er
@@ -3079,11 +3095,13 @@ def immutablefunn(mappe: Path) -> list[Funn]:
 # er en fil leseren ikke får åpnet. Se `VERTSFILHODER` i nettsted.py.
 # `.yml` kom 23.11.2026 med ukefilene under /fasiten/: hva Cloudflare
 # svarer for den, er ikke målt, og fila har æøå.
-INNHOLDSTYPE_KREVES = (".xml", ".ots", ".yml")
+# `.md` kom 03.12.2026 (R1c): uten regel svarer Cloudflare text/markdown
+# (MÅLT), og nettleseren laster ned en fil leseren ikke har program for.
+INNHOLDSTYPE_KREVES = (".xml", ".ots", ".yml", ".md")
 
 
 def innholdstypefunn(mappe: Path) -> list[Funn]:
-    """.xml- og .ots-filer som ikke treffes av NØYAKTIG ÉN
+    """.xml-, .ots-, .yml- og .md-filer som ikke treffes av NØYAKTIG ÉN
     Content-Type-regel.
 
     Cloudflare slår sammen hodene fra alle regler som treffer en sti.

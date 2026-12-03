@@ -18,7 +18,7 @@
    konfidens og intervall har ingen maskinrad i dag, referansene har
    alle. #}
 {% extends "base.html.j2" %}
-{% from "fasit-felles.html.j2" import utfall, sjekk %}
+{% from "fasit-felles.html.j2" import utfall, kontroll %}
 
 {% block toppinnhold %}
 <div data-pagefind-body class="ark sidehode">
@@ -33,12 +33,15 @@
 {% endblock %}
 
 {% block innhold %}
-{# BRED SKJERM (16b, 4): hver rad har innholdet til venstre og
-   forseglingen til høyre fra 1100 px (`.fasit-rad` i stilarket). Øverst
-   står «Slik sjekker du oss» i den høyre kolonnen; under hver uke står
-   tidspunktet, summen og filene der. På smal skjerm står de etter
-   innholdet, i markupens rekkefølge. #}
-<div class="ark fasit-rad fasit-rad--hode">
+{# BRED SKJERM (16b, 4): hver uke har innholdet til venstre og
+   forseglingen til høyre fra 1100 px (`.fasit-rad` i stilarket):
+   tidspunktet, åpningsdatoen og knappen til ukefila. På smal skjerm står
+   de etter innholdet, i markupens rekkefølge.
+
+   FINGERAVTRYKKET, BITCOIN-BLOKKA OG STEMPLENE står i «Kontroller selv»
+   nederst på siden fra R1c (03.12.2026), ikke ved hver uke og ikke øverst
+   til høyre. #}
+<div class="ark fasit-hode">
 <div class="fasit-innhold">
 {% if t.provetype %}<p class="etikett">Prøvetype</p>{% endif %}
 <h1>{{ t.navn }}</h1>
@@ -51,11 +54,6 @@
   <p>Traff: anslaget var nærmere utfallet enn begge referansene.</p>
 </div>
 </div>
-{% if t.sjekk %}
-<aside class="fasit-seglkolonne" aria-label="Slik sjekker du oss">
-{{ sjekk(t.sjekk.fil, t.sjekk.komplett, t.sjekk.sha256, "/fasiten/") }}
-</aside>
-{% endif %}
 </div>
 
 {% for g in t.grupper %}
@@ -107,17 +105,38 @@
 </div>
 
 <div class="fasit-seglkolonne">
-  <p class="fasit-meta">Forseglet <time datetime="{{ g.forseglet }}">{{ g.forseglet_vist }}</time>
-    {%- if g.blokk %} · Bitcoin-blokk {{ g.blokk }}{% endif %}</p>
+  <p class="fasit-meta">Forseglet <time datetime="{{ g.forseglet }}">{{ g.forseglet_vist }}</time></p>
   <p class="fasit-meta">Fasiten åpner <time datetime="{{ g.aapner }}">{{ g.aapner|kortdato }}</time> · {{ g.status_vist }}</p>
-  <p class="fasit-segl">Fingeravtrykk (sha256):
-    <code class="tall-mono fasit-sum" data-felt="sha256">{{ g.sha256 }}</code></p>
-  <ul class="handlinger fasit-filer" aria-label="Fila og stemplene for {{ g.navn }}">
-    <li><a class="handling" href="/fasiten/{{ g.fil }}" download>Ukefila</a></li>
-    <li><a class="handling" href="/fasiten/{{ g.ots }}" download>Stempelet</a></li>
-    {% if g.komplett %}<li><a class="handling" href="/fasiten/{{ g.komplett }}" download>Stempelet med blokka</a></li>{% endif %}
+  {# UKEFILA, TIL Å LESE (R1c, 1a): ingen `download`, og `_headers` gir
+     den text/plain. Stemplene står i «Kontroller selv» nederst. #}
+  <ul class="handlinger fasit-filer" aria-label="Ukefila for {{ g.navn }}">
+    <li><a class="handling" href="/fasiten/{{ g.fil }}">Les ukefila</a></li>
   </ul>
 </div>
 </section>
 {% endfor %}
+
+{# KONTROLLER SELV, lukket (R1c, 1b). De tre punktene gjelder den siste
+   uka som har stempelet med blokka (`t.sjekk`); under dem står hver uke
+   med tidspunktet, Bitcoin-blokka, hele fingeravtrykket og filene. #}
+{% if t.sjekk %}
+<div class="ark">
+{% call kontroll(t.sjekk.fil, t.sjekk.komplett, t.sjekk.sha256, "/fasiten/") %}
+  <dl class="bevisliste fasit-forseglinger">
+    {% for g in t.grupper %}
+    <div>
+      <dt>{{ g.navn[:1]|upper }}{{ g.navn[1:] }} · forseglet <time datetime="{{ g.forseglet }}">{{ g.forseglet_vist }}</time>
+        {%- if g.blokk %} · Bitcoin-blokk {{ g.blokk }}{% endif %}</dt>
+      <dd>Fingeravtrykk (sha256):
+        <code class="tall-mono fasit-sum" data-felt="sha256">{{ g.sha256 }}</code></dd>
+      <dd><a href="/fasiten/{{ g.fil }}" download>Ukefila</a> ·
+        <a href="/fasiten/{{ g.ots }}" download>Stempelet</a>
+        {%- if g.komplett %} ·
+        <a href="/fasiten/{{ g.komplett }}" download>Stempelet med blokka</a>{% endif %}</dd>
+    </div>
+    {% endfor %}
+  </dl>
+{% endcall %}
+</div>
+{% endif %}
 {% endblock %}

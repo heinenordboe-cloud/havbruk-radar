@@ -133,8 +133,11 @@ OpenDocuments regnearkmal, og hva verten ville gjettet, er ikke målt.
 Svarer nettstedet med noe annet enn regelen, er det en advarsel
 (`::warning::`), ikke rødt. En rød røyktest ruller en automatisk
 publisering tilbake, og en fil som er urørt og lar seg laste ned, er ikke
-grunn til det. Fila har ingen regel; Cloudflare velger selv (MÅLT
-16.11.2026: `text/markdown; charset=utf-8`).
+grunn til det. Fila har en regel fra 03.12.2026 (R1c): `text/plain;
+charset=utf-8`, så «Les anslaget» åpnes i nettleseren. Uten regel svarte
+Cloudflare `text/markdown; charset=utf-8` (MÅLT 16.11.2026), og fila ble
+lastet ned. Forventningen leses av byggets `_headers` (`innholdstype()`),
+så den følger regelen.
 
 Etter en tilbakerulling finnes ingen byggemappe. Da leses filene av
 utrullingens egen adresse, som resten: sidene under /fasiten/ står i

@@ -380,14 +380,17 @@
   {% endif %}
 
   {# NEDLASTINGEN STÅR SOM VERKTØYLINJA i sidehodet: lenker med ↓ for
-     det som lastes ned. Notaten sier hva filene inneholder. #}
+     det som lastes ned. Notaten sier hva filene inneholder.
+
+     «ATOM-FEED» STÅR IKKE HER fra R1c (03.12.2026): den er ikke en fil
+     for uka, og lenka åpnet rå XML. Adressen står under «Følg med» på
+     forsiden og i hodet på siden. #}
   <div class="nedlasting">
     <h2 class="etikett" id="nedlasting-tittel">Last ned uka</h2>
     <ul class="handlinger" aria-labelledby="nedlasting-tittel">
       <li><a class="handling handling--last" href="/endringer/{{ u.slug }}/{{ u.xlsx_filnavn }}" download>Excel (.xlsx)</a></li>
       <li><a class="handling handling--last" href="/endringer/{{ u.slug }}/{{ u.zip_filnavn }}" download>Data (.zip)</a></li>
       <li><a class="handling handling--last" href="/endringer/{{ u.slug }}/endringer.json">JSON</a></li>
-      <li><a class="handling" href="/endringer/feed.xml">Atom-feed</a></li>
     </ul>
     <p class="nedlasting-note">Filene har alle
       {{ antall(u.antall_i_fila, "raden", "radene") }} i uka, ikke bare de som vises her.</p>

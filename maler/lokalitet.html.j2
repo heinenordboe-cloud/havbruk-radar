@@ -122,14 +122,15 @@
     </ul>
     {% endif %}
 
-    {# VERKTØYLINJA, ikke en rad med knapper. Det er lenker — til en
-       feed, et anker og to filer — og de står som lenker. En knapp er
-       for en handling på siden (kopier, søk). Se docs/design/STILGUIDE.md. #}
-    <ul class="handlinger" aria-label="Følg, siter og last ned">
-      {#- «FØLG LOKALITETEN», som «Følg selskapet» og «Følg området». Til
-          08.10.2026 «Følg denne lokaliteten», som var lenka som gjorde
-          rada for lang på 390. #}
-      <li><a class="handling" href="feed.xml">Følg lokaliteten (feed)</a></li>
+    {# VERKTØYLINJA, ikke en rad med knapper. Det er lenker — til et
+       anker og to filer — og de står som lenker. En knapp er for en
+       handling på siden (kopier, søk). Se docs/design/STILGUIDE.md.
+
+       FEEDEN STÅR IKKE HER fra R1c (03.12.2026). «Følg lokaliteten
+       (feed)» åpnet rå XML for den som klikket. Adressen står i
+       `<link rel="alternate">` i hodet, som en nyhetsleser finner selv,
+       og mønsteret står under «Følg med» på forsiden. #}
+    <ul class="handlinger" aria-label="Siter og last ned">
       <li><a class="handling" href="#siter">Siter</a></li>
       {#- BARE NÅR DET FINNES ET TALL. En knapp til en fil med bare
           tomme uker lover noe den ikke holder. Filene ligger der, og

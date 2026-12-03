@@ -9125,16 +9125,27 @@ VERTSFILHODER = (
     # nettstedet. Regelen gjør svaret til vårt, og røyktesten måler det
     # etter hver publisering (`royktest.innholdstypeavvik()`: en advarsel
     # når nettstedet svarer med noe annet, ikke rødt).
-    #
-    # Fila ved siden av (`.md`) trenger ingen regel: Cloudflare svarer
-    # `text/markdown; charset=utf-8` (MÅLT 16.11.2026 på
-    # /naturalearth-LICENSE.md).
     ("/fasiten/*.ots", (("Content-Type", "application/octet-stream"),)),
-    # UKEFILENE FOR MASKINANSLAGENE, fra 23.11.2026 (16b). Hva Cloudflare
-    # Pages svarer for `.yml`, er IKKE målt. Fila har æøå, og uten
-    # tegnsett kan en nettleser vise dem feil; som tekst kan den leses der
-    # den åpnes. Lenkene på siden laster den ned (`download`).
+    # UKEFILENE FOR MASKINANSLAGENE, fra 23.11.2026 (16b). Fila har æøå,
+    # og uten tegnsett kan en nettleser vise dem feil; som tekst kan den
+    # leses der den åpnes. MÅLT 03.12.2026 på kystloggen.no: regelen
+    # virker, /fasiten/2026-48.yml svarer `text/plain; charset=utf-8`.
+    # «Les ukefila» åpner den i nettleseren, uten `download` (R1c).
     ("/fasiten/*.yml", (("Content-Type", "text/plain; charset=utf-8"),)),
+    # DE FORSEGLEDE HAVBRUKSFONDFILENE, fra 03.12.2026 (R1c, 1a). Uten
+    # regel svarer Cloudflare `text/markdown; charset=utf-8` (MÅLT
+    # 16.11.2026 og igjen 03.12.2026 på /naturalearth-LICENSE.md), og en
+    # .md som lastes ned, er en fil en vanlig PC ikke har program for:
+    # hos Heine åpnet den Xcode. Som text/plain leses «Les anslaget» i
+    # nettleseren. Bytene er de samme; bare hodet er nytt.
+    #
+    # At Cloudflare følger regelen for `.md`, er IKKE målt: ingen .md har
+    # hatt en regel. Den følger regelen for `.yml` rett over, og
+    # røyktesten måler svaret etter første publisering.
+    ("/fasiten/*.md", (("Content-Type", "text/plain; charset=utf-8"),)),
+    # LISENSEN FOR KARTGRUNNLAGET, som /om/ lenker til: samme grunn, og
+    # egen regel så ingen .md treffes av to.
+    ("/naturalearth-LICENSE.md", (("Content-Type", "text/plain; charset=utf-8"),)),
     # `immutable` BARE DER NAVNET BÆRER INNHOLDET. Ett år, og nettleseren
     # spør ikke engang. Til 12.10.2026 sto det her at «filnavnet bærer
     # innholdet» for fonter og bilder, men ingen av dem hadde en hash i
