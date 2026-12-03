@@ -1,0 +1,24 @@
+{# EN SETNING AV LEDD. Ett sted, to maler.
+
+   Forsidens flate «Denne uka i registrene» og ukesidens sammendrag
+   skriver de samme setningene: «10 tillatelser i Lurøy og Meløy gikk fra
+   Nova Sea AS til Mowi ASA.» Hvert ledd er `nettsted._ledd()`:
+
+     tekst            ren tekst
+     url og felt      et navn med lenke og feltmerke
+     felt alene       et navn UTEN lenke: en eier som ikke lenger har en
+                      selskapsside, den som ga fra seg sin siste
+                      tillatelse. Feltmerket står likevel.
+     kode             «T-L-0002», som ikke skal brytes ved bindestreken
+
+   NAVNET ER FELTMERKET, så porten holder det mot registrene som andre
+   navn. #}
+
+{% macro leddsetning(ledd) -%}
+{%- for s in ledd -%}
+{%- if s.url %}<a href="{{ s.url }}" data-felt="{{ s.felt }}">{{ s.tekst }}</a>
+{%- elif s.felt %}<span data-felt="{{ s.felt }}">{{ s.tekst }}</span>
+{%- elif s.kode %}<span class="ubrutt">{{ s.tekst }}</span>
+{%- else %}{{ s.tekst }}{% endif -%}
+{%- endfor -%}
+{%- endmacro %}

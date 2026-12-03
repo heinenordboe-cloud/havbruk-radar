@@ -242,31 +242,33 @@ def test_brikkene_er_minst_44_piksler_hoye(side, tjener, sti, bredde):
     assert not smaa, f"{sti} @ {bredde}: brikker under {MINSTE_TREFF}px: {smaa}"
 
 
-@pytest.mark.parametrize("sti", ("/", "/endringer/2026-39/"))
-def test_en_brikke_med_null_er_ikke_klikkbar(side, tjener, sti):
-    """Den fører til en side som viser null rader.
+@pytest.mark.parametrize("sti", ("/endringer/2026-39/", "/endringer/2026-49/",
+                                 "/endringer/2026-49/trafikklys/"))
+def test_hver_brikke_er_en_lenke_med_et_tall(side, tjener, sti):
+    """En type uten endringer i uka har ingen brikke (R1c, 03.12.2026).
 
-    Formen sier det — ingen ramme, ingen bakgrunn, dempet tekst — og
-    `aria-disabled` sier det samme til den som ikke ser formen. Prøven
-    måler begge deler på rendret side: at ingen null-brikke er et `<a>`,
-    og at ingen av dem har en synlig ramme.
+    Til da sto den dempet, uten flate og med `aria-disabled`, og prøven
+    målte at den ikke var en lenke. Nå måles det motsatte på rendret
+    side: hver brikke er et `<a>` som fører et sted, og ingen viser 0.
+    Den siste stien er typesiden for en type uten endringer i uka: den
+    bygges fortsatt, og har ingen brikke for seg selv.
+    `test_ingen_brikke_viser_null` i test_ukas_tall leser hver ukeside.
     """
     side.goto(tjener + sti, wait_until="load")
-    feil = side.evaluate("""() => {
-      const ut = [];
-      for (const b of document.querySelectorAll(".typemerke--tom")) {
-        const stil = getComputedStyle(b);
-        if (b.tagName === "A") { ut.push("lenke: " + b.textContent.trim()); }
-        if (b.getAttribute("aria-disabled") !== "true") {
-          ut.push("uten aria-disabled: " + b.textContent.trim());
-        }
-        if (stil.boxShadow !== "none") {
-          ut.push("med ramme: " + b.textContent.trim());
-        }
-      }
-      return ut.slice(0, 5);
+    m = side.evaluate(r"""() => {
+      const brikker = [...document.querySelectorAll(".typemerker .typemerke")];
+      const tall = b => (b.querySelector(".typemerke-tall") || b).textContent.replace(/\D/g, "");
+      return {
+        antall: brikker.length,
+        punkter: document.querySelectorAll(".typemerker > li").length,
+        ikke_lenke: brikker.filter(b => b.tagName !== "A" || !b.getAttribute("href"))
+                           .map(b => b.textContent.trim()),
+        uten_tall: brikker.filter(b => !(Number(tall(b)) > 0)).map(b => b.textContent.trim()),
+        dempet: document.querySelectorAll(".typemerke--tom, .typemerker [aria-disabled]").length,
+      };
     }""")
-    assert not feil, f"{sti}: {feil}"
+    assert m["antall"] >= 2 and m["antall"] == m["punkter"], f"{sti}: {m}"
+    assert not m["ikke_lenke"] and not m["uten_tall"] and not m["dempet"], f"{sti}: {m}"
 
 
 # ---- heroen over fotografiet ------------------------------------------

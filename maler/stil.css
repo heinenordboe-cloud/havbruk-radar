@@ -1293,12 +1293,12 @@ main > .visuelt-skjult + .seksjon { padding-block-start: var(--rom-32); }
 
 /* ---- endringstypene: brikkene ----
  *
- * TRE TILSTANDER, og ingen av dem hviler på farge alene:
+ * TO TILSTANDER, og ingen av dem hviler på farge alene:
  *
  *   klikkbar   tonet flate. Den fører et sted.
  *   valgt      blekkflate med lys skrift. Det er der du står.
- *   null       ingen flate, dempet tekst, `aria-disabled`, ikke en
- *              lenke. Den fører ingensteds.
+ *
+ * En type uten endringer i uka har ingen brikke (R1c, 03.12.2026).
  *
  * Til 08.10.2026 hadde de klikkbare en ramme og den valgte en oransje
  * ramme. Elleve rammer i to rader var det som ga siden preg av et
@@ -1340,16 +1340,9 @@ main > .visuelt-skjult + .seksjon { padding-block-start: var(--rom-32); }
   color: var(--ink-dempet);
 }
 
-/* TYPER MED NULL VISES ALLTID, dempet: et tall man bare ser når det er
-   noe der, er et tall ingen kjenner normalverdien til. */
-.typemerke--tom {
-  color: var(--ink-dempet);
-  background: none;
-  box-shadow: none;
-  cursor: default;
-}
-.typemerke--tom:visited { color: var(--ink-dempet); }
-.typemerke--tom:hover { color: var(--ink-dempet); background: none; }
+/* EN TYPE MED NULL HAR INGEN BRIKKE fra R1c (03.12.2026). Til da sto den
+   dempet og uten flate, som et <span> og ikke en lenke. Nullene står i
+   tabellen på /endringer/. */
 
 .typemerke--valgt {
   color: var(--papir);
@@ -2545,6 +2538,16 @@ strong.uenige { display: inline; }
 .bevisliste dt { font-weight: 600; }
 .bevisliste dt .herkomst { display: inline; margin-inline-start: var(--rom-8); }
 .bevisliste dd { margin: var(--rom-4) 0 0; font-size: var(--tekst-s); overflow-wrap: anywhere; }
+
+/* FELTENE BAK EN SAMLET RAD i endringstabellen (R1c): «Eier: A → B» står i
+   raden, og eierens organisasjonsnummer, type og organisasjonsform ett
+   klikk unna i samme celle. Se `nettsted.slaa_sammen_eierfelt()`. */
+.radfelt { font-size: var(--tekst-s); }
+/* 4 px over og under: linja er 20 px høy, og et trykkmål skal være minst 24. */
+.radfelt > summary { padding-block: var(--rom-4); cursor: pointer; color: var(--ink-dempet); }
+.radfelt > summary:hover { color: var(--rust-moerk); }
+.radfelt > ul { margin: 0; padding: 0; list-style: none; }
+.radfelt li { margin-block: 2px 0; }
 
 /* EN FORKLARING ETT KLIKK UNNA. Lukket som standard. */
 .forklaring { margin-block: var(--rom-8) var(--rom-16); font-size: var(--tekst-s); }

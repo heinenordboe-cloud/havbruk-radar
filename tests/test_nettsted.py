@@ -2159,9 +2159,13 @@ def _forside(grunn: dict | None = None, **overstyr) -> str:
         "typer": [dict(k, antall=(4 if k["id"] == "trafikklys" else 0))
                   for k in nettsted.ENDRINGSTYPER],
         "utenfor_uka": 32979,
-        # UKAS FAKTA, som `_ukefakta()` skriver dem.
+        # UKAS FAKTA, som `_ukefakta()` skriver dem, og de samme som ledd
+        # for ukesiden (`ukefakta_med_navn()`).
         "fakta": ["Ingen tillatelser fikk ny eier.",
                   "Ingen lokaliteter endret status for fisk til stede."],
+        "fakta_uke": [[nettsted._ledd("Ingen tillatelser fikk ny eier.")],
+                      [nettsted._ledd("Ingen lokaliteter endret status for "
+                                      "fisk til stede.")]],
     }
     f = {
         "herofoto": {"sted": "Bømlo", "kommune": "BØMLO",
@@ -2459,26 +2463,27 @@ def test_uka_paa_forsiden_er_to_setninger_og_en_lenke():
     assert len(tre[:nettsted.FORSIDESETNINGER]) == 2
 
 
-def test_alle_endringstyper_vises_paa_ukesiden_ogsaa_de_med_null():
-    """Et tall man bare ser når det er noe der, er et tall ingen
-    kjenner normalverdien til. Typer med 0 er dempet, men vises alltid.
+def test_en_endringstype_uten_endringer_har_ingen_brikke_paa_ukesiden():
+    """EN TYPE MED NULL HAR INGEN BRIKKE fra R1c (03.12.2026).
 
-    OG DE ER IKKE LENKER fra 25.09.2026. En brikke med null fører til en
-    side som viser null rader; den står som et `<span>` med
-    `aria-disabled`, så formen og skjermleseren sier det samme.
+    Til da sto hver type der, også de med 0: dempet, som et `<span>` med
+    `aria-disabled`. Begrunnelsen var at et tall man bare ser når det er
+    noe der, er et tall ingen kjenner normalverdien til. MÅLT 03.12.2026
+    over de 15 ukene: mellom fem og ni brikker med 0 per uke, og uke 49
+    hadde sju ved siden av fire med tall. Nullene står fortsatt, i
+    tabellen på /endringer/ med en kolonne per type.
 
-    PRØVEN LESTE FORSIDEN til 27.09.2026. Brikkene er ikke der lenger —
-    de var en kopi av ukessidens, og ukessiden er der de hører hjemme.
-    Malen granskes her; `test_brikka_teller_radene_siden_faktisk_viser`
-    i test_smalskjerm måler dem på den rendrede sida.
+    Malen granskes her. `test_ingen_brikke_viser_null` i test_ukas_tall
+    måler det på hver bygget ukeside og typeside.
     """
     mal = (Path(__file__).resolve().parents[1] / "maler"
            / "endringer-uke.html.j2").read_text(encoding="utf-8")
     assert 'class="typemerker"' in mal
-    # Med rader: en lenke til typens egen side.
+    # Med rader: en lenke til typens egen side. Uten: ingenting.
+    assert "{% for k in u.typer if k.antall %}" in mal
     assert '/endringer/{{ u.slug }}/{{ k.id }}/' in mal
-    # Uten rader: et span med aria-disabled, ikke en lenke.
-    assert 'class="typemerke typemerke--tom" aria-disabled="true"' in mal
+    assert "typemerke--tom" not in mal
+    assert "aria-disabled" not in mal
     # Hver type i tabellen har et navn å vise.
     for slag in nettsted.ENDRINGSTYPER:
         assert slag["navn"], slag["id"]
@@ -3282,16 +3287,17 @@ def test_innholdslista_paa_om_ser_ut_som_lenker():
 
 def test_flata_sitter_paa_de_klikkbare_brikkene():
     """En markering rundt alt sier ingenting om hva som fører et sted.
-    Brikker med rader har en tonet flate; brikker med null har ingen
-    flate og ingen ramme. (Til 08.10.2026 var markeringen en ramme; den
-    er byttet mot flate, men skillet er det samme.)"""
+    Brikker med rader har en tonet flate. (Til 08.10.2026 var markeringen
+    en ramme; den er byttet mot flate.)
+
+    BRIKKA UTEN FLATE ER BORTE fra R1c (03.12.2026): en type med null har
+    ingen brikke, så hver brikke som står der, fører et sted. Regelen
+    for den dempede skal ikke bli stående som død stil."""
     css = (Path(__file__).resolve().parents[1] / "maler" / "stil.css"
            ).read_text(encoding="utf-8")
     brikke = re.search(r"\n\.typemerke \{([^}]*)\}", css).group(1)
     assert "background: var(--papir2)" in brikke, brikke
-    tom = re.search(r"\.typemerke--tom \{([^}]*)\}", css).group(1)
-    assert "box-shadow: none" in tom, tom
-    assert "background: none" in tom, tom
+    assert not re.search(r"\.typemerke--tom[^{}]*\{", css)
 
 
 def test_ukesiden_har_brikker_og_ingen_avkrysningsbokser():
@@ -5194,6 +5200,288 @@ def test_tallene_paa_ukesiden_teller_radene_som_staar_der():
     assert sum(data["typer"].values()) == len(data["hendelser"]) == 5
 
 
+# ------------------------------------------- et eierskifte som én rad
+#
+# R1c punkt 6 (03.12.2026). `diff.compare()` skriver én rad per felt, og
+# et eierskifte er inntil fire: organisasjonsnummer, navn, type og form.
+# MÅLT over de 15 ukene: 84 eierskapsrader er 43 (tillatelse, par), og uke
+# 49 viste 42 rader om 11 tillatelser under «47 endringer». Siden viser
+# én rad per tillatelse, med de andre feltene bak <details>. Filene har
+# hver rad som før.
+
+EIERSKIFTE = (("eier_orgnr", "911111111", "922222222"),
+              ("eier_navn", "GAMMEL LAKS AS", "STOR LAKS ASA"),
+              ("eier_type", "LimitedLiabilityCompany", "PublicLimitedCompany"),
+              ("organisasjonsform", "AS", "ASA"))
+
+
+def _eier_rad(felt, gammel, ny, nr="N-L-0031", change_type="endret",
+              dato="2026-11-30", forrige="2026-11-23"):
+    return {"entity_id": nr, "entity_type": "tillatelse", "entity_name": "",
+            "field": felt, "old_value": gammel, "new_value": ny,
+            "change_type": change_type, "source": "eierskap",
+            "observed_at": dato, "forrige_observed_at": forrige,
+            "forrige_fetched_at": "", "published_at": "",
+            "forrige_published_at": ""}
+
+
+def _eieruke(monkeypatch, rader):
+    """Uke 49 med ett eierskifte på N-L-0031, slik `les_endringsuker()`
+    skriver den. Alle de tre kildene bak faktasetningene er sammenlignet."""
+    monkeypatch.setattr(nettsted, "sammenlignet_per_uke", lambda: {
+        "2026-49": frozenset({"eierskap", "akvakultur", "biomasselag"})})
+    felles = _felles_stubb(
+        akva={"10978": {"navn": "NAUSTHOLMEN", "kommune": "LURØY",
+                        "prodomraade_kode": ""}},
+        eierskap={"N-L-0031": {"eier_orgnr": "922222222",
+                               "eier_navn": "STOR LAKS ASA",
+                               "eier_type": "PublicLimitedCompany",
+                               "organisasjonsform": "ASA", "kapasitet": "900",
+                               "kapasitet_enhet": "TN", "lokaliteter": "10978"},
+                  "H-FS-0001": {"eier_orgnr": "933333333",
+                                "eier_navn": "NYTT NAVN AS",
+                                "eier_type": "LimitedLiabilityCompany",
+                                "organisasjonsform": "AS"}},
+        tillatelser_per_eier={"922222222": ["N-L-0031"],
+                              "933333333": ["H-FS-0001"]},
+        bevegelse=pl.DataFrame(rader))
+    [uke] = nettsted.les_endringsuker(felles)
+    return uke
+
+
+def _setninger(fakta_uke) -> list[str]:
+    return ["".join(x["tekst"] for x in s) for s in fakta_uke]
+
+
+def test_et_eierskifte_er_en_rad_per_tillatelse_paa_ukesiden(monkeypatch):
+    """«Eier: Gammel Laks AS → Stor Laks ASA», ikke fire rader. Nummeret,
+    typen og formen for samme tillatelse samme dag står bak raden."""
+    uke = _eieruke(monkeypatch, [_eier_rad(*f) for f in EIERSKIFTE] + [
+        # Et selskap som skiftet navn: ett felt alene, og en egen rad.
+        _eier_rad("eier_navn", "GAMMELT NAVN AS", "NYTT NAVN AS", nr="H-FS-0001"),
+        # Kapasiteten på samme tillatelse: en annen type, en egen rad.
+        _eier_rad("kapasitet", "780", "900")])
+
+    assert [(h["type"], h["etikett"], h["fra"], h["til"]) for h in uke["ledet"]] == [
+        ("eierskap", "Eier", "Gammelt Navn AS", "Nytt Navn AS"),
+        ("eierskap", "Eier", "Gammel Laks AS", "Stor Laks ASA"),
+        ("tillatelse", "Kapasitet", "780", "900")]
+    navnebytte, samlet, _ = uke["ledet"]
+    assert "detaljer" not in navnebytte, "ett felt alene har ingenting bak seg"
+    assert samlet["detaljer_tittel"] == (
+        "Organisasjonsnummer, eiertype og organisasjonsform")
+    assert [(d["etikett"], d["fra"], d["til"]) for d in samlet["detaljer"]] == [
+        ("Eiers organisasjonsnummer", "911111111", "922222222"),
+        ("Eiertype", "aksjeselskap", "allmennaksjeselskap"),
+        ("Organisasjonsform", "AS", "ASA")]
+
+
+def test_tallene_paa_ukesiden_teller_eierskiftet_som_en_rad(monkeypatch):
+    """Tellinger på siden teller det leseren ser: overskriften, «Alle»,
+    typebrikkene og tabelltittelen. Uke 49 sa «47 endringer» og «Eierskap
+    42» over det som nå er 16 og 11 rader."""
+    uke = _eieruke(monkeypatch, [_eier_rad(*f) for f in EIERSKIFTE] + [
+        _eier_rad("eier_navn", "GAMMELT NAVN AS", "NYTT NAVN AS", nr="H-FS-0001"),
+        _eier_rad("kapasitet", "780", "900")])
+
+    assert uke["antall"] == 3 == len(uke["ledet"])
+    assert {k["id"]: k["antall"] for k in uke["typer"] if k["antall"]} == {
+        "eierskap": 2, "tillatelse": 1}
+    assert sum(k["antall"] for k in uke["typer"]) == uke["antall_rader"] == 3
+    assert uke["antall"] + uke["utenfor_tellingen"] == len(uke["ledet"])
+
+
+def test_filene_har_hver_eierrad_som_foer(monkeypatch):
+    """Filene har alle radene. Sammenslåingen er sidens, og den samlede
+    raden er en KOPI: ingen rad på vei til CSV, JSON og feed får noe
+    hengt på seg, og hodet i filene teller som før."""
+    uke = _eieruke(monkeypatch, [_eier_rad(*f) for f in EIERSKIFTE] + [
+        _eier_rad("eier_navn", "GAMMELT NAVN AS", "NYTT NAVN AS", nr="H-FS-0001"),
+        _eier_rad("kapasitet", "780", "900")])
+
+    assert len(uke["hendelser"]) == 6 == uke["antall_i_fila"] == uke["antall_fil"]
+    assert not any("detaljer" in h or "detaljer_tittel" in h
+                   for h in uke["hendelser"])
+    data = json.loads(nettsted._ukens_json(uke))
+    assert data["antall"] == 6 == len(data["hendelser"])
+    assert {k: n for k, n in data["typer"].items() if n} == {
+        "eierskap": 5, "tillatelse": 1}
+    assert sorted(h["felt"] for h in data["hendelser"]
+                  if h["type"] == "eierskap") == [
+        "eier_navn", "eier_navn", "eier_orgnr", "eier_type", "organisasjonsform"]
+    assert "# 6 hendelser" in nettsted._ukens_csv(uke)
+
+
+def test_ukesiden_nevner_eierskiftet_ved_navn_og_forsiden_teller(monkeypatch):
+    """Sammendraget øverst på ukesiden: «Tillatelse N-L-0031 i Lurøy gikk
+    fra … til …». Forsiden har antallet; flata «Denne uka i registrene»
+    ved siden av nevner allerede det største skiftet ved navn."""
+    uke = _eieruke(monkeypatch, [_eier_rad(*f) for f in EIERSKIFTE] + [
+        _eier_rad("eier_navn", "GAMMELT NAVN AS", "NYTT NAVN AS", nr="H-FS-0001"),
+        _eier_rad("kapasitet", "780", "900")])
+    resten = ["Ingen lokaliteter endret status for fisk til stede.",
+              "Kapasiteten endret seg på 1 tillatelse."]
+
+    # ET NAVNEBYTTE ER IKKE ET EIERSKIFTE: én tillatelse, ikke to.
+    assert uke["fakta"] == ["1 tillatelse fikk ny eier."] + resten
+    assert _setninger(uke["fakta_uke"]) == [
+        "Tillatelse N-L-0031 i Lurøy gikk fra Gammel Laks AS til Stor Laks ASA."
+    ] + resten
+    # NAVNENE ER FELTMERKET, så porten holder dem mot registrene. Den
+    # forrige eieren har ingen tillatelser igjen, og ingen selskapsside.
+    assert [(x["tekst"], x["url"], x["felt"])
+            for x in uke["fakta_uke"][0] if x["felt"]] == [
+        ("Gammel Laks AS", "", "eier_navn"),
+        ("Stor Laks ASA", "/selskap/922222222/", "eier_navn")]
+
+
+def _er(felt, nr="T-1", dato="2026-11-30", forrige="2026-11-23",
+        slag="eierskap", **mer):
+    etikett = {"eier_navn": "Eier", "eier_orgnr": "Eiers organisasjonsnummer",
+               "eier_type": "Eiertype",
+               "organisasjonsform": "Organisasjonsform"}.get(felt, felt)
+    return {"kilde": "eierskap", "entity_id": nr, "dato": dato,
+            "forrige_dato": forrige, "type": slag, "kildefelt": felt,
+            "etikett": etikett, **mer}
+
+
+def test_eierfelt_slaas_sammen_per_tillatelse_og_par():
+    """Nøkkelen er (kilde, tillatelse, par). To uker der eieren først
+    skiftet navn og tillatelsen så fikk en annen eier, er to ting som
+    skjedde, og et felt som endret seg alene, er sin egen rad."""
+    # ETT FELT ALENE: lista kommer urørt tilbake.
+    alene = [_er("eier_navn"), _er("eier_navn", nr="T-2")]
+    assert nettsted.slaa_sammen_eierfelt(alene) is alene
+
+    # TO PAR for samme tillatelse: navnet 23.11, så eieren 30.11.
+    rader = [_er("eier_navn", dato="2026-11-23", forrige="2026-11-16"),
+             _er("eier_orgnr"), _er("eier_navn")]
+    ut = nettsted.slaa_sammen_eierfelt(rader)
+    assert [(r["dato"], r["kildefelt"], [d["kildefelt"] for d in r.get("detaljer", [])])
+            for r in ut] == [("2026-11-23", "eier_navn", []),
+                             ("2026-11-30", "eier_navn", ["eier_orgnr"])]
+    assert ut[1]["detaljer_tittel"] == "Organisasjonsnummer"
+    # RADENE SOM KOM INN, er ikke rørt.
+    assert not any("detaljer" in r for r in rader)
+    assert ut[1] is not rader[2] and ut[1]["detaljer"] == [rader[1]]
+
+
+def test_den_samlede_eierraden_staar_der_den_foerste_sto():
+    """Rekkefølgen i tabellen er sorteringens. Den samlede raden tar
+    plassen til den første av dem, og ingen annen rad flytter seg."""
+    annen = _er("kapasitet", nr="T-2", slag="tillatelse")
+    foerst = _er("kapasitet", nr="T-0", slag="tillatelse")
+    ut = nettsted.slaa_sammen_eierfelt(
+        [foerst, _er("organisasjonsform"), annen, _er("eier_orgnr"), _er("eier_type")])
+    assert [(r["entity_id"], r["kildefelt"]) for r in ut] == [
+        ("T-0", "kapasitet"), ("T-1", "eier_orgnr"), ("T-2", "kapasitet")]
+    # UTEN EN RAD OM NAVNET leder nummeret, og resten står i fast orden.
+    assert [d["kildefelt"] for d in ut[1]["detaljer"]] == [
+        "eier_type", "organisasjonsform"]
+    assert ut[1]["detaljer_tittel"] == "Eiertype og organisasjonsform"
+
+
+def test_bare_endringer_i_eierfelt_slaas_sammen():
+    """Et eierfelt kilden begynte eller sluttet å oppgi, er en opplysning
+    om rapporteringen, ikke om tillatelsen. Det står for seg og telles
+    ikke. En rad uten tillatelse hører ikke sammen med noen."""
+    kom = _er("eier_type", slag=nettsted.diff.FELT_NY)
+    rader = [_er("eier_navn"), kom, _er("eier_orgnr")]
+    ut = nettsted.slaa_sammen_eierfelt(rader)
+    assert [(r["type"], r["kildefelt"]) for r in ut] == [
+        ("eierskap", "eier_navn"), (nettsted.diff.FELT_NY, "eier_type")]
+    assert [d["kildefelt"] for d in ut[0]["detaljer"]] == ["eier_orgnr"]
+    assert ut[1] is kom
+
+    uten = [_er("eier_navn", nr=""), _er("eier_orgnr", nr="")]
+    assert nettsted.slaa_sammen_eierfelt(uten) == uten
+    # EN ANNEN TYPE med et eierfelt er ikke et eierskifte: oppføringen kom.
+    ny = [_er("eier_navn", slag="ny"), _er("eier_orgnr", slag="ny")]
+    assert nettsted.slaa_sammen_eierfelt(ny) == ny
+
+
+def test_den_samlede_eierraden_er_vesentlig_hvis_en_av_radene_er_det():
+    """Som en samlet oppføring ellers. I dag er ingen eierrad teknisk
+    (MÅLT 03.12.2026: 0 i de 15 ukene); regelen gjelder den dagen en
+    kilde er «under avklaring»."""
+    ves, tek = vesentlighet.VESENTLIG, vesentlighet.TEKNISK
+    blandet = nettsted.slaa_sammen_eierfelt(
+        [_er("eier_navn", klasse=tek), _er("eier_orgnr", klasse=ves)])
+    assert [r["klasse"] for r in blandet] == [ves]
+    teknisk = nettsted.slaa_sammen_eierfelt(
+        [_er("eier_navn", klasse=tek), _er("eier_orgnr", klasse=tek)])
+    assert [r["klasse"] for r in teknisk] == [tek]
+
+
+def test_ukesiden_nevner_hoeyst_tre_eierskifter_og_teller_resten():
+    """Tillatelsene som gikk fra samme eier til samme eier, er én setning.
+    De tre største står ved navn; resten telles i én setning til slutt,
+    sammen med skiftene som ikke kan stå med navn (personregelen).
+    Setningene summerer til tillatelsene som fikk ny eier."""
+    def skifte(i, numre, navn=True):
+        return {"fra": f"9{i}", "til": f"8{i}", "numre": numre, "tonn": 0.0,
+                "ledd": [nettsted._ledd(f"Skifte {i}.")] if navn else None}
+
+    assert nettsted.EIERSETNINGER == 3
+    fire = [skifte(1, ["A-1", "A-2"]), skifte(2, ["B-1"]), skifte(3, ["C-1"]),
+            skifte(4, ["D-1", "D-2"])]
+    alle = {"A-1", "A-2", "B-1", "C-1", "D-1", "D-2"}
+    assert _setninger(nettsted.eiersetninger(fire, alle)) == [
+        "Skifte 1.", "Skifte 2.", "Skifte 3.", "2 tillatelser til fikk ny eier."]
+    # ALT ER NEVNT: ingen setning om resten.
+    assert _setninger(nettsted.eiersetninger(fire[:2], {"A-1", "A-2", "B-1"})) == [
+        "Skifte 1.", "Skifte 2."]
+    # ET SKIFTE SOM IKKE KAN STÅ MED NAVN, telles.
+    blandet = [skifte(1, ["A-1", "A-2"]), skifte(2, ["B-1"], navn=False)]
+    assert _setninger(nettsted.eiersetninger(blandet, {"A-1", "A-2", "B-1"})) == [
+        "Skifte 1.", "1 tillatelse til fikk ny eier."]
+    # INGEN KAN STÅ MED NAVN: tom liste, og tellingen står alene som før.
+    uten = [skifte(2, ["B-1"], navn=False)]
+    assert nettsted.eiersetninger(uten, {"B-1"}) == []
+    assert nettsted.eiersetninger([], set()) == []
+    ledet = [{"type": "eierskap", "kildefelt": "eier_orgnr", "entity_id": "B-1",
+              "til": ""}]
+    assert _setninger(nettsted.ukefakta_med_navn(
+        ledet, frozenset({"eierskap"}), uten)) == ["1 tillatelse fikk ny eier."]
+
+
+def test_setningen_av_ledd_skrives_med_feltmerke_lenke_og_ubrutt_kode():
+    """Ett sted, to maler: forsidens flate og ukesidens sammendrag. Et
+    navn med selskapsside er en lenke, et uten er et <span>, og begge er
+    feltmerket. Koden brytes ikke ved bindestreken."""
+    ledd = [nettsted._ledd("Tillatelse "), nettsted._ledd("T-L-0002", kode=True),
+            nettsted._ledd(" gikk fra "),
+            nettsted._ledd("Fisk & Sønn AS", felt="eier_navn"), nettsted._ledd(" til "),
+            nettsted._ledd("Stor Laks ASA", "/selskap/922222222/", "eier_navn"),
+            nettsted._ledd(".")]
+    html = nettsted._miljo().from_string(
+        '{% from "ledd.html.j2" import leddsetning %}<li>{{ leddsetning(ledd) }}</li>'
+    ).render(ledd=ledd)
+    assert html == (
+        '<li>Tillatelse <span class="ubrutt">T-L-0002</span> gikk fra '
+        '<span data-felt="eier_navn">Fisk &amp; Sønn AS</span> til '
+        '<a href="/selskap/922222222/" data-felt="eier_navn">Stor Laks ASA</a>.</li>')
+    maler = Path(__file__).resolve().parents[1] / "maler"
+    for navn in ("forside.html.j2", "endringer-uke.html.j2"):
+        assert '{% from "ledd.html.j2" import leddsetning %}' in (
+            maler / navn).read_text(encoding="utf-8"), navn
+
+
+def test_ukesidens_mal_har_feltene_bak_raden_og_setningene_med_navn():
+    """Malen granskes her; `test_et_eierskifte_er_en_rad_per_tillatelse`
+    i test_ukas_tall måler det på hver bygget ukeside."""
+    mal = (Path(__file__).resolve().parents[1] / "maler"
+           / "endringer-uke.html.j2").read_text(encoding="utf-8")
+    assert '<details class="radfelt">' in mal
+    assert "<summary>{{ r.detaljer_tittel }}</summary>" in mal
+    assert "{% for setning in u.fakta_uke %}" in mal
+    assert "{{ leddsetning(setning) }}" in mal
+    # FORSIDEN har antallet, ikke navnene.
+    forside = (Path(__file__).resolve().parents[1] / "maler"
+               / "forside.html.j2").read_text(encoding="utf-8")
+    assert "f.uke_fakta" in forside and "fakta_uke" not in forside
+
+
 def test_metabeskrivelsen_bruker_overskriftstallet():
     """Uke 41: «158 endringer» i søkeresultatet, «90» på siden."""
     uke = {"antall": 90, "antall_rader": 157, "vist": "uke 41, 2026",
@@ -6364,6 +6652,20 @@ def test_ukefakta_teller_ulike_entiteter_ikke_rader():
         "Kapasiteten endret seg på 1 tillatelse, og den midlertidige "
         "kapasiteten på 1 lokalitet.",
     ]
+
+
+def test_ukefakta_teller_ogsaa_feltene_bak_en_samlet_eierrad():
+    """Fra R1c (03.12.2026) leder navnet raden om et eierskifte, og
+    organisasjonsnummeret står bak den (`slaa_sammen_eierfelt()`).
+    Setningen teller fortsatt tillatelsene med en rad om nummeret: et
+    selskap som bare skiftet navn, er ikke et eierskifte."""
+    samlet = dict(_h("eierskap", "eier_navn", "A-1"),
+                  detaljer=[_h("eierskap", "eier_orgnr", "A-1"),
+                            _h("eierskap", "eier_type", "A-1")])
+    navnebytte = _h("eierskap", "eier_navn", "A-2")
+    assert nettsted._fikk_ny_eier([samlet, navnebytte]) == {"A-1"}
+    assert nettsted._ukefakta([samlet, navnebytte], frozenset({"eierskap"})) == [
+        "1 tillatelse fikk ny eier."]
 
 
 def test_ukefakta_sier_ingen_naar_ingenting_skjedde():

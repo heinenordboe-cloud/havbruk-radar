@@ -218,6 +218,56 @@ def test_kommunene_viker_for_avsnittsgrensa():
     assert len(tekst) <= 110 < len(tekst) + len(" i 2 kommuner")
 
 
+def test_en_setning_som_ikke_faar_plass_i_ett_avsnitt_staar_ikke():
+    """R1c punkt 6: ukesiden bruker de samme setningene, for hver uke. Et
+    avsnitt over grensa stopper bygget i porten, en mandag ingen ser på.
+    Får ingen form av setningen plass, står skiftet uten navn: `ledd` er
+    None, og forsiden tar den neste."""
+    felles = _felles()
+    langt = "Laks " * 15 + "AS"
+    skifte = _skifte("T-2", "988888888", "922222222", langt, "Liten Laks AS")
+    assert len(f"Tillatelse T-2 gikk fra {langt} til Liten Laks AS.") > 110
+    [s] = nettsted.eierskifter(skifte, felles)
+    assert s["ledd"] is None
+    assert (s["numre"], s["tonn"]) == (["T-2"], 780.0), "skiftet telles fortsatt"
+    assert nettsted.ukas_endring({"ledet": skifte}, felles) is None
+    # DEN NESTE STÅR, selv om den gjelder færre tonn: 40 mot 780.
+    liten = _h("tillatelse", "kapasitet", "T-1", "3 600", "3 640")
+    assert _tekst(nettsted.ukas_endring({"ledet": skifte + [liten]}, felles)) == (
+        "Stor Laks AS: kapasiteten på tillatelse T-1 økte fra 3 600 til 3 640 tonn.")
+    # DET SAMME FOR EN KAPASITETSSETNING med et navn som ikke får plass.
+    # Ni «Laks» går (109 tegn), ti gjør det ikke (114).
+    felles.eierskap["T-1"]["eier_navn"] = ("Laks " * 9 + "AS").upper()
+    assert len(_tekst(nettsted.ukas_endring({"ledet": [liten]}, felles))) == 109
+    felles.eierskap["T-1"]["eier_navn"] = ("Laks " * 10 + "AS").upper()
+    assert nettsted.ukas_endring({"ledet": [liten]}, felles) is None
+
+
+def test_den_nye_eierens_navn_er_ukas_og_ikke_dagens():
+    """MÅLT 03.12.2026: N-R-0056 gikk i uke 38 til Klubban AS, som i uke
+    44 skiftet navn til Heimsjyen Laks AS. Raden på ukesiden for uke 38
+    sier Klubban AS, og setningen over tabellen skal si det samme. Lenken
+    går til selskapet, som er det samme organisasjonsnummeret."""
+    felles = _felles()
+    skifte = _skifte("T-1", "988888888", "911111111", "Gammel Laks AS", "Klubben AS")
+    ledd = nettsted.ukas_endring({"ledet": skifte}, felles)
+    assert _tekst(ledd) == "Tillatelse T-1 i Hitra gikk fra Gammel Laks AS til Klubben AS."
+    assert {"tekst": "Klubben AS", "url": "/selskap/911111111/",
+            "felt": "eier_navn", "kode": False} in ledd
+    # UTEN EN RAD OM NAVNET står snapshotets: det var likt før og etter.
+    assert _tekst(nettsted.ukas_endring({"ledet": skifte[:1]}, felles)) == (
+        "Tillatelse T-1 i Hitra fikk ny eier: Stor Laks AS.")
+    # ER RADENE UENIGE om navnet, står også snapshotets.
+    to = (_skifte("T-1", "922222222", "911111111", "Liten Laks AS", "Klubben AS")
+          + _skifte("T-4", "922222222", "911111111", "Liten Laks AS", "Stor Laks AS"))
+    assert _tekst(nettsted.ukas_endring({"ledet": to}, felles)) == (
+        "2 tillatelser i Hitra og Hjelmeland gikk fra Liten Laks AS til Stor Laks AS.")
+    # ET NAVN SOM ENDER PÅ EN PERSONFORM, står ikke, heller ikke når det
+    # er ukas navn på den nye eieren.
+    ans = _skifte("T-1", "988888888", "911111111", "Gammel Laks AS", "TESTVIK OG STRAUM ANS")
+    assert nettsted.ukas_endring({"ledet": ans}, felles) is None
+
+
 def test_ellers_et_eierskifte_uten_tonn_og_ellers_en_ny_lokalitet():
     ny = _h("ny", "navn", "45311", gjelder="Breivik", url="/lokalitet/45311/",
             kilde="akvakultur")

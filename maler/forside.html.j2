@@ -14,6 +14,7 @@
    Se docs/beslutninger/2026-09-19-markup-er-en-kontrakt.md. #}
 {% extends "base.html.j2" %}
 {% from "verdiendring.html.j2" import verdiendring %}
+{% from "ledd.html.j2" import leddsetning %}
 
 {# ---------------------------------------------------------------- 1
    HEROEN. Overstyrer HELE `topp`-blokka, fordi menyen her ligger oppå
@@ -152,15 +153,9 @@
       <h3 class="flate-tittel"><a href="{{ x.url }}">{{ x.etikett }}</a></h3>
       {% if x.endring %}
       {#- NAVNET ER FELTMERKET, så porten holder det mot registrene, og en
-          kode som «T-L-0002» brytes ikke ved bindestreken. ET NAVN UTEN
-          LENKE er en eier som ikke lenger har en selskapsside (R1c): den
-          som ga fra seg sin siste tillatelse. Feltmerket står likevel. #}
-      <p>{% for s in x.endring %}
-        {%- if s.url %}<a href="{{ s.url }}" data-felt="{{ s.felt }}">{{ s.tekst }}</a>
-        {%- elif s.felt %}<span data-felt="{{ s.felt }}">{{ s.tekst }}</span>
-        {%- elif s.kode %}<span class="ubrutt">{{ s.tekst }}</span>
-        {%- else %}{{ s.tekst }}{% endif %}
-      {%- endfor %}</p>
+          kode som «T-L-0002» brytes ikke ved bindestreken. Samme makro
+          som ukesidens sammendrag: se `ledd.html.j2`. #}
+      <p>{{ leddsetning(x.endring) }}</p>
       {% else %}
       {% for s in x.tekst.split("\n") %}<p>{{ s }}</p>
       {% endfor %}

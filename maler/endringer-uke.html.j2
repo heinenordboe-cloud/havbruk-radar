@@ -16,6 +16,7 @@
    øyeblikksbilder som begge er append-only. #}
 {% extends "base.html.j2" %}
 {% from "verdiendring.html.j2" import verdiendring %}
+{% from "ledd.html.j2" import leddsetning %}
 {% from "bevis.html.j2" import bevisblokk %}
 
 {% block toppinnhold %}
@@ -93,7 +94,12 @@
 {% block innhold %}
 
 {#- ÉN RAD, TO TABELLER: de vesentlige og de tekniske har samme kolonner,
-    og en rad som ble skrevet to steder kunne fått to merkinger. #}
+    og en rad som ble skrevet to steder kunne fått to merkinger.
+
+    ET EIERSKIFTE ER ÉN RAD PER TILLATELSE fra R1c (03.12.2026): «Eier:
+    Nova Sea AS → Mowi ASA». Eierens organisasjonsnummer, type og
+    organisasjonsform for samme tillatelse samme dag står bak <details> i
+    raden, og i filene som før. Se `nettsted.slaa_sammen_eierfelt()`. #}
 {% macro endringsrad(r) %}
       <tr data-type="{{ r.type }}" data-klasse="{{ r.klasse }}">
         <td data-felt="observed_at"><time datetime="{{ r.dato }}">{{ r.dato|kortdato }}</time></td>
@@ -109,7 +115,17 @@
         </td>
         <td data-felt="endringstype">{{ r.type_navn }}</td>
         <td class="endring {{ r.til_klasse }}" data-felt="endringstekst">{{ r.etikett }}:
-          {{ verdiendring(r) }}</td>
+          {{ verdiendring(r) }}
+          {%- if r.get("detaljer") %}
+          <details class="radfelt">
+            <summary>{{ r.detaljer_tittel }}</summary>
+            <ul>
+              {%- for d in r.detaljer %}
+              <li>{{ d.etikett }}: {{ verdiendring(d) }}</li>
+              {%- endfor %}
+            </ul>
+          </details>
+          {%- endif %}</td>
       </tr>
 {% endmacro %}
 
@@ -132,17 +148,21 @@
     <p>{{ antall(overskriftstall, "endring", "endringer") }} i {{ u.vist }}.</p>
     <p class="sammendrag-bi">{{ u.ledet_slag[:1]|upper }}{{ u.ledet_slag[1:] }}.</p>
     {% endif %}
-    {#- TRE FAKTASETNINGER om ukas vesentlige endringer: eierskifter, fisk
+    {#- FAKTASETNINGENE om ukas vesentlige endringer: eierskifter, fisk
         til stede og kapasitet. Bygget av radene i tabellen under — se
-        `nettsted._ukefakta()`. Bare på siden for hele uka; en typeside
-        handler om én av dem.
+        `nettsted.ukefakta_med_navn()`. Bare på siden for hele uka; en
+        typeside handler om én av dem.
+
+        EIERSKIFTENE STÅR VED NAVN fra R1c (03.12.2026): tillatelsene som
+        gikk fra samme eier til samme eier, i én setning med kommunene.
+        Til da sto «11 tillatelser fikk ny eier.» Forsiden har antallet.
 
         ETTER HOVEDSETNINGEN fra 08.10.2026, som på forsiden. Til da sto
         de i sidehodet rett under H1, og hovedsetningen — hvor mange
         endringer, og hva slags — kom først etter dem. #}
-    {% if not valgt and u.fakta %}
+    {% if not valgt and u.fakta_uke %}
     <ul class="uke-fakta">
-      {% for setning in u.fakta %}<li>{{ setning }}</li>
+      {% for setning in u.fakta_uke %}<li>{{ leddsetning(setning) }}</li>
       {% endfor %}
     </ul>
     {% endif %}
@@ -237,21 +257,19 @@
         {{ "endring" if u.antall == 1 else "endringer" }}
       </a>
     </li>
-    {# EN BRIKKE MED NULL ER IKKE EN LENKE — se forsiden. #}
-    {% for k in u.typer %}
+    {# EN TYPE UTEN ENDRINGER I UKA HAR INGEN BRIKKE fra R1c (03.12.2026).
+       Til da sto den dempet, med 0: uke 49 hadde sju slike ved siden av
+       fire med tall. Alle typene, også de med null, står i tabellen på
+       /endringer/, der «Hva slagene betyr» forklarer dem. Typesiden for
+       en type uten endringer bygges fortsatt, fordi adressen er gitt ut;
+       overskriften og setningen under sier hvor leseren er. #}
+    {% for k in u.typer if k.antall %}
     <li>
-      {% if k.antall %}
       <a class="typemerke{% if valgt and valgt.id == k.id %} typemerke--valgt{% endif %}"
          href="/endringer/{{ u.slug }}/{{ k.id }}/" title="{{ k.hva }}"
          {%- if valgt and valgt.id == k.id %} aria-current="page"{% endif %}>
         {{ k.navn }} <span class="typemerke-tall">{{ tall(k.antall) }}</span>
       </a>
-      {% else %}
-      <span class="typemerke typemerke--tom" aria-disabled="true"
-            title="{{ k.hva }}">
-        {{ k.navn }} <span class="typemerke-tall">{{ tall(k.antall) }}</span>
-      </span>
-      {% endif %}
     </li>
     {% endfor %}
   </ul>

@@ -2671,6 +2671,101 @@ def slaa_sammen_trukne(rader: list[dict]) -> list[dict]:
     return ut
 
 
+# ------------------------------------------- ET EIERSKIFTE SOM ÉN RAD
+#
+# `diff.compare()` skriver én rad per felt som endret seg. Et eierskifte
+# er da inntil fire: eierens organisasjonsnummer, navn, type og
+# organisasjonsform. MÅLT 03.12.2026 over de 15 ukene med endringer: 84
+# eierskapsrader er 43 (tillatelse, par), og uke 49 viste 42 rader om 11
+# tillatelser under «47 endringer».
+#
+# Leseren ser ÉN ting som skjedde med tillatelsen: «Eier: Nova Sea AS →
+# Mowi ASA». De andre feltene sier det samme en gang til, i nummer og
+# koder, og står ett klikk unna i raden (BRIEF: detaljer bak <details>).
+# Filene har hver rad som før.
+
+# DE FIRE FELTENE ET EIERSKIFTE SKRIVES SOM i changeloggen: én rad per felt
+# som endret seg, per tillatelse.
+EIERFELT = ("eier_orgnr", "eier_navn", "eier_type", "organisasjonsform")
+
+# REKKEFØLGEN I RADEN: navnet leder, resten står bak. Uten en rad om
+# navnet leder den første som finnes.
+EIERRAD_ORDEN = ("eier_navn", "eier_orgnr", "eier_type", "organisasjonsform")
+
+# ORDENE PÅ <summary> for feltene som kan stå bak raden, med ordene fra
+# oppdraget (R1c): «Organisasjonsnummer, eiertype og organisasjonsform».
+# Raden sier allerede at det gjelder eieren, så «Eiers» står ikke en gang
+# til. MÅLT 03.12.2026 i Chromium: med feltenes egne etiketter (56 tegn)
+# gikk <summary> over to linjer i kortene ved 390 px og fire i tabellen
+# ved 768. Feltene bak raden har etikettene sine som ellers.
+EIERFELT_ORD = {"eier_orgnr": "organisasjonsnummer", "eier_type": "eiertype",
+                "organisasjonsform": "organisasjonsform"}
+
+
+def slaa_sammen_eierfelt(rader: list[dict]) -> list[dict]:
+    """Eierfeltene for samme tillatelse i samme par, som ÉN rad.
+
+    Raden om navnet leder, og de andre står i `detaljer` på en KOPI av
+    den: radene selv går urørt til CSV, JSON og feed. `detaljer_tittel`
+    er ordene på <summary>, bygget av feltene som faktisk står der
+    (`EIERFELT_ORD`): «Organisasjonsnummer, eiertype og organisasjonsform».
+
+    Nøkkelen er (kilde, tillatelse, par), som i `slaa_sammen_trukne()`:
+    to uker der eieren først skiftet navn og tillatelsen så fikk en annen
+    eier, er to ting som skjedde. Et felt som endret seg ALENE, er sin
+    egen rad som før: «Eier: A → B» uten noe bak er et selskap som
+    skiftet navn.
+
+    Bare radene av typen eierskap. Et eierfelt kilden begynte eller
+    sluttet å oppgi, er en opplysning om rapporteringen og står for seg.
+
+    Den samlede raden er vesentlig hvis én av radene er det, som en
+    samlet oppføring ellers (`les_endringsuker()`). Den som kaller teller
+    ETTER: tallene på siden sier hvor mange rader som står der.
+    """
+    def nokkel(r: dict) -> tuple:
+        return (str(r.get("kilde", "")), str(r.get("entity_id", "")),
+                str(r.get("dato", "")), str(r.get("forrige_dato", "")))
+
+    def er_eierrad(r: dict) -> bool:
+        return (r.get("type") == "eierskap" and r.get("kildefelt") in EIERFELT
+                and bool(r.get("entity_id")))
+
+    grupper: dict[tuple, list[dict]] = defaultdict(list)
+    for r in rader:
+        if er_eierrad(r):
+            grupper[nokkel(r)].append(r)
+    if all(len(g) < 2 for g in grupper.values()):
+        return rader
+
+    ves = vesentlighet.VESENTLIG
+    ut: list[dict] = []
+    skrevet: set[tuple] = set()
+    for r in rader:
+        gruppe = grupper[nokkel(r)] if er_eierrad(r) else []
+        if len(gruppe) < 2:
+            ut.append(r)
+            continue
+        # DEN SAMLEDE RADEN STÅR DER DEN FØRSTE AV DEM STO. Radene deler
+        # dato, type og «gjelder», så de står etter hverandre i sorteringen.
+        if nokkel(r) in skrevet:
+            continue
+        skrevet.add(nokkel(r))
+        hode, *bak = sorted(gruppe,
+                            key=lambda x: EIERRAD_ORDEN.index(x["kildefelt"]))
+        # NAVNET STÅR ALDRI BAK: det leder når uka har en rad om det. Skulle
+        # changeloggen likevel ha to rader om samme felt, står den andre
+        # bak med etiketten sin, og bygget går.
+        ordene = visningsord.liste(list(dict.fromkeys(
+            EIERFELT_ORD.get(x["kildefelt"], x["etikett"].lower()) for x in bak)))
+        tittel = ordene[:1].upper() + ordene[1:]
+        klasse = (ves if any(x.get("klasse", ves) == ves for x in gruppe)
+                  else hode.get("klasse", ves))
+        ut.append(dict(hode, detaljer=bak, detaljer_tittel=tittel,
+                       klasse=klasse))
+    return ut
+
+
 # KILDENE SOM HELT OG HOLDENT HØRER TIL EN EGEN DEL.
 #
 # Utledet av `ENDRINGSTYPE_REGLER`, ikke listet: en kilde hvis `*`-regel
@@ -3272,8 +3367,25 @@ def sammenlignet_per_uke() -> dict[str, frozenset[str]]:
     return {k: frozenset(v) for k, v in ut.items()}
 
 
-def _ukefakta(ledet: list[dict], sammenlignet: frozenset[str]) -> list[str]:
-    """Tre faktasetninger om ukas vesentlige endringer, bygget av radene.
+def _flatt(ledet: list[dict]) -> list[dict]:
+    """Radene slik changeloggen har dem: en samlet eierrad og feltene bak
+    den (`slaa_sammen_eierfelt()`), hver for seg."""
+    return [x for h in ledet for x in (h, *h.get("detaljer", ()))]
+
+
+def _fikk_ny_eier(ledet: list[dict]) -> set[str]:
+    """Tillatelsene som fikk ny eier blant ukas vesentlige rader: de med
+    en rad om eierens organisasjonsnummer. En oppføring som kom eller
+    gikk, er ikke et eierskifte, og et selskap som skiftet navn er det
+    heller ikke."""
+    return {h["entity_id"] for h in _flatt(ledet)
+            if h["type"] == "eierskap" and h["kildefelt"] == "eier_orgnr"}
+
+
+def _ukefakta_deler(ledet: list[dict],
+                    sammenlignet: frozenset[str]) -> dict[str, str]:
+    """De tre faktasetningene om ukas vesentlige endringer, hver for seg:
+    `eier`, `fisk` og `kapasitet`. Tom streng der setningen utelates.
 
     Eierskifter, fisk til stede og kapasitet — i den rekkefølgen, og også
     når tallet er null: «ingen» er en måling når kilden ble sammenlignet
@@ -3286,20 +3398,24 @@ def _ukefakta(ledet: list[dict], sammenlignet: frozenset[str]) -> list[str]:
     eierskifte: den er «ny i vårt utvalg» eller «ute av vårt utvalg», og
     står slik i tabellen.
     """
+    # FELTENE BAK EN SAMLET EIERRAD TELLER OGSÅ: organisasjonsnummeret står
+    # i `detaljer` når navnet leder raden.
+    flatt = _flatt(ledet)
+
     def ulike(slag: str, felt: str, til: str | None = None) -> int:
-        return len({h["entity_id"] for h in ledet
+        return len({h["entity_id"] for h in flatt
                     if h["type"] == slag and h["kildefelt"] == felt
                     and (til is None or str(h["til"]).lower() == til)})
 
     def dekket(setning: str) -> bool:
         return all(k in sammenlignet for k in UKEFAKTA_KILDER[setning])
 
-    fakta: list[str] = []
-    eier = ulike("eierskap", "eier_orgnr")
+    deler = {"eier": "", "fisk": "", "kapasitet": ""}
+    eier = len(_fikk_ny_eier(ledet))
     if dekket("eier"):
-        fakta.append((visningsord.antall(eier, "tillatelse", "tillatelser")
-                      + " fikk ny eier.") if eier
-                     else "Ingen tillatelser fikk ny eier.")
+        deler["eier"] = ((visningsord.antall(eier, "tillatelse", "tillatelser")
+                          + " fikk ny eier.") if eier
+                         else "Ingen tillatelser fikk ny eier.")
 
     inn, ut = ulike("biomasse", "har_fisk", "ja"), ulike("biomasse", "har_fisk", "nei")
     # RESTEN AV TYPEN. Typebrikken «Fisk til stede» teller ENDRINGER, og
@@ -3320,7 +3436,7 @@ def _ukefakta(ledet: list[dict], sammenlignet: frozenset[str]) -> list[str]:
               f"{' til' if inn or ut else ''} gjaldt {hva}."
               if rest > 0 else "")
     if dekket("fisk"):
-        fakta.append(
+        deler["fisk"] = (
             f"Fisk til stede: {visningsord.antall(inn, 'lokalitet', 'lokaliteter')} "
             f"gikk fra nei til ja, {visningsord.tall(ut)} fra ja til nei."
             f"{resten}"
@@ -3333,11 +3449,11 @@ def _ukefakta(ledet: list[dict], sammenlignet: frozenset[str]) -> list[str]:
     akva = "akvakultur" in sammenlignet
     lok = ulike("lokalitet", "kapasitet") if akva else 0
     midl = ulike("lokalitet", "kapasitet_midlertidig") if akva else 0
-    deler = [visningsord.antall(n, entall, flertall)
-             for n, entall, flertall in ((till, "tillatelse", "tillatelser"),
-                                         (lok, "lokalitet", "lokaliteter")) if n]
-    if deler:
-        setning = f"Kapasiteten endret seg på {visningsord.liste(deler)}"
+    ledd = [visningsord.antall(n, entall, flertall)
+            for n, entall, flertall in ((till, "tillatelse", "tillatelser"),
+                                        (lok, "lokalitet", "lokaliteter")) if n]
+    if ledd:
+        setning = f"Kapasiteten endret seg på {visningsord.liste(ledd)}"
     elif dekket("kapasitet"):
         setning = "Ingen kapasitet endret seg"
     else:
@@ -3347,8 +3463,58 @@ def _ukefakta(ledet: list[dict], sammenlignet: frozenset[str]) -> list[str]:
                    if setning else "Den midlertidige kapasiteten endret seg på ")
         setning += visningsord.antall(midl, "lokalitet", "lokaliteter")
     if setning:
-        fakta.append(setning + ".")
-    return fakta
+        deler["kapasitet"] = setning + "."
+    return deler
+
+
+def _ukefakta(ledet: list[dict], sammenlignet: frozenset[str]) -> list[str]:
+    """Tre faktasetninger om ukas vesentlige endringer, bygget av radene:
+    eierskifter, fisk til stede og kapasitet. Forsiden viser dem slik, med
+    eierskiftene som et antall. Se `_ukefakta_deler()`."""
+    return [s for s in _ukefakta_deler(ledet, sammenlignet).values() if s]
+
+
+# HVOR MANGE EIERSKIFTER UKESIDEN NEVNER VED NAVN. Briefen ber om ukas
+# viktigste tre til fem endringer øverst; fisk og kapasitet har hver sin
+# setning under. MÅLT 03.12.2026: ingen av de 15 ukene har mer enn to
+# (fra, til).
+EIERSETNINGER = 3
+
+
+def eiersetninger(skifter: list[dict], skiftet: set[str]) -> list[list[dict]]:
+    """Ukesidens setninger om eierskiftene (R1c, punkt 6): tillatelsene som
+    gikk fra samme eier til samme eier står i ÉN setning, med kommunene.
+    «10 tillatelser i Lurøy og Meløy gikk fra Nova Sea AS til Mowi ASA.»
+
+    `skifter` er `eierskifter()`s, størst først. Høyst `EIERSETNINGER`
+    står ved navn. Resten telles i én setning til slutt, sammen med
+    skiftene som ikke kan stå med navn (personregelen, se `eierskifter()`):
+    «3 tillatelser til fikk ny eier.» `skiftet` er tillatelsene tellingen
+    gjelder (`_fikk_ny_eier()`), så setningene summerer til den.
+
+    Tom liste når ingen kan stå med navn. Da står tellingen alene, som
+    før.
+    """
+    vist = [s for s in skifter if s["ledd"]][:EIERSETNINGER]
+    if not vist:
+        return []
+    rest = len(skiftet - {nr for s in vist for nr in s["numre"]})
+    ut = [s["ledd"] for s in vist]
+    if rest:
+        ut.append([_ledd(visningsord.antall(rest, "tillatelse", "tillatelser")
+                         + " til fikk ny eier.")])
+    return ut
+
+
+def ukefakta_med_navn(ledet: list[dict], sammenlignet: frozenset[str],
+                      skifter: list[dict]) -> list[list[dict]]:
+    """Ukesidens faktasetninger, hver som en liste ledd (`_ledd()`): de
+    samme som `_ukefakta()`, med eierskiftene ved navn i stedet for
+    antallet. Navnene er feltmerket, så porten holder dem mot registrene."""
+    deler = _ukefakta_deler(ledet, sammenlignet)
+    eier = eiersetninger(skifter, _fikk_ny_eier(ledet)) or (
+        [[_ledd(deler["eier"])]] if deler["eier"] else [])
+    return eier + [[_ledd(deler[k])] for k in ("fisk", "kapasitet") if deler[k]]
 
 
 def les_endringsuker(felles: Felles) -> list[dict]:
@@ -3513,14 +3679,21 @@ def les_endringsuker(felles: Felles) -> list[dict]:
         # sier hvor mange rader som står der, må telles der de står.
         egen_alle = slaa_sammen_trukne([h for h in hendelser
                                         if h["type"] in EGEN_DEL])
-        ledet_alle = slaa_sammen_trukne([h for h in hendelser
+        ledet_foer = slaa_sammen_trukne([h for h in hendelser
                                          if h["type"] not in EGEN_DEL])
         # FILENES TALL, regnet som før 06.10.2026 (økt 3): alle radene,
         # vesentlige og tekniske. CSV- og JSON-hodet bruker det, og filene
-        # skal ikke endre seg fordi SIDEN begynte å skille klassene.
-        alle = Counter(h["type"] for h in ledet_alle + egen_alle)
+        # skal ikke endre seg fordi SIDEN begynte å skille klassene, eller
+        # fordi et eierskifte ble én rad på siden (R1c): tallet telles FØR
+        # den sammenslåingen.
+        alle = Counter(h["type"] for h in ledet_foer + egen_alle)
         telt_fil = sum(n for t, n in alle.items()
                        if TELLER.get(t, True) and t not in EGEN_DEL)
+        # ET EIERSKIFTE ER ÉN RAD PER TILLATELSE fra R1c (03.12.2026), og
+        # alt under teller den som én: overskriften, brikkene, forsiden og
+        # endringsindeksen. MÅLT uke 49: 42 eierskapsrader er 11, og «47
+        # endringer» er 16. Se `slaa_sammen_eierfelt()`.
+        ledet_alle = slaa_sammen_eierfelt(ledet_foer)
         # VESENTLIG I TABELLEN, TEKNISK SAMLET. Hovedtabellen,
         # typebrikkene, overskriften og metabeskrivelsen teller bare de
         # vesentlige; de tekniske står i én sammenleggbar del med eget
@@ -3554,6 +3727,7 @@ def les_endringsuker(felles: Felles) -> list[dict]:
         navn_i_ledet = [k["kort"] for k in ENDRINGSTYPER
                         if k["id"] not in EGEN_DEL and antall.get(k["id"])
                         and k.get("teller", True)]
+        dekning = sammenlignet.get(slug, frozenset())
         uker.append({
             "slug": slug,
             "aar": slug[:4],
@@ -3603,8 +3777,14 @@ def les_endringsuker(felles: Felles) -> list[dict]:
             "utenfor_tellingen": ikke_telt,
             # DE TEKNISKE, i sin egen del. Telles ikke i noe tall over.
             "tekniske_rader": tekniske,
-            # TRE FAKTASETNINGER øverst på ukesiden. Se `_ukefakta()`.
-            "fakta": _ukefakta(ledet, sammenlignet.get(slug, frozenset())),
+            # TRE FAKTASETNINGER, slik forsiden viser dem: eierskiftene
+            # som et antall. Se `_ukefakta()`.
+            "fakta": _ukefakta(ledet, dekning),
+            # DE SAMME ØVERST PÅ UKESIDEN, med eierskiftene ved navn og
+            # kommune i stedet for antallet (R1c, punkt 6). Skiftene leses
+            # av ALLE ukas rader. Se `ukefakta_med_navn()`.
+            "fakta_uke": ukefakta_med_navn(ledet, dekning,
+                                           eierskifter(hendelser, felles)),
             "artsbegrensninger": (_artsbegrensninger(tekniske)
                                   if slug in ARTSBEGRENSNING_SETNING_UKER
                                   else []),
@@ -12256,11 +12436,6 @@ def _kapasitet_i_tonn(nr: str, kilde: dict) -> float:
     return (_tall_av(t.get("kapasitet")) or 0.0) if t.get("kapasitet_enhet") == "TN" else 0.0
 
 
-# DE FIRE FELTENE ET EIERSKIFTE SKRIVES SOM i changeloggen: én rad per felt
-# som endret seg, per tillatelse.
-EIERFELT = ("eier_orgnr", "eier_navn", "eier_type", "organisasjonsform")
-
-
 def eierskifter(alle: list[dict], felles: Felles) -> list[dict]:
     """Ukas eierskifter, SAMLET: tillatelsene som gikk fra samme eier til
     samme eier er ett skifte (R1c, 03.12.2026). Størst først, etter summen
@@ -12290,6 +12465,14 @@ def eierskifter(alle: list[dict], felles: Felles) -> list[dict]:
 
     Den forrige eieren har lenke bare når den fortsatt har en
     selskapsside: Nova Sea AS sto uten tillatelser 30.11.2026.
+
+    ## Navnene er ukas, og setningen er ett avsnitt
+
+    Ukesiden bruker de samme setningene (R1c, punkt 6), også for uker som
+    ligger bak oss. Den nye eierens navn leses derfor av ukas rader og
+    ikke av snapshotet, som har navnet selskapet har NÅ. Får ingen form av
+    setningen plass innenfor avsnittsgrensa, er `ledd` None: skiftet
+    telles, og står ikke med navn.
     """
     from sources.eierskap import er_person
 
@@ -12309,7 +12492,7 @@ def eierskifter(alle: list[dict], felles: Felles) -> list[dict]:
         return visningsord.alfabetisk(navn - {""})
 
     def setning(fra_nr: str, til_nr: str, numre: list[str]) -> list[dict] | None:
-        fra_navn, type_kjent = set(), True
+        fra_navn, til_navn, type_kjent = set(), set(), True
         for nr in numre:
             t = felles.eierskap.get(nr) or {}
             # SNAPSHOTET OG UKAS RAD MÅ SI DET SAMME om hvem som eier nå,
@@ -12327,6 +12510,7 @@ def eierskifter(alle: list[dict], felles: Felles) -> list[dict]:
                     type_kjent = False
             if "eier_navn" in felt[nr]:
                 fra_navn.add(felt[nr]["eier_navn"]["fra"])
+                til_navn.add(felt[nr]["eier_navn"]["til"])
         navn = fra_navn.pop() if fra_nr and type_kjent and len(fra_navn) == 1 else ""
         if navn == VERDI_MANGLER:
             navn = ""
@@ -12334,22 +12518,33 @@ def eierskifter(alle: list[dict], felles: Felles) -> list[dict]:
             return None
         hode = ([_ledd("Tillatelse "), _ledd(numre[0], kode=True)] if len(numre) == 1
                 else [_ledd(visningsord.antall(len(numre), "tillatelse", "tillatelser"))])
-        ny = _navngitt_eier(numre[0], felles)
+        ny_navn, ny_url = _navngitt_eier(numre[0], felles)
+        # NAVNET SLIK UKAS RADER SIER DET, ikke slik selskapet heter nå.
+        # MÅLT 03.12.2026: N-R-0056 gikk i uke 38 til Klubban AS, som i uke
+        # 44 skiftet navn til Heimsjyen Laks AS. Ukesiden for uke 38 sier
+        # Klubban AS i raden, og setningen over tabellen skal si det samme.
+        # Uten en rad om navnet (det er likt før og etter), og når radene
+        # er uenige, står snapshotets.
+        if len(til_navn) == 1 and not til_navn & {VERDI_MANGLER, ""}:
+            ny_navn = next(iter(til_navn))
+        if personformnavn(ny_navn):
+            return None
         if navn:
             # LENKE BARE TIL EN SIDE SOM FINNES.
             url = f"/selskap/{fra_nr}/" if fra_nr in felles.tillatelser_per_eier else ""
             hale = [_ledd(" gikk fra "), _ledd(navn, url, "eier_navn"), _ledd(" til "),
-                    _ledd(ny[0], ny[1], "eier_navn"), _ledd(".")]
+                    _ledd(ny_navn, ny_url, "eier_navn"), _ledd(".")]
         else:
-            hale = [_ledd(" fikk ny eier: "), _ledd(ny[0], ny[1], "eier_navn"), _ledd(".")]
+            hale = [_ledd(" fikk ny eier: "), _ledd(ny_navn, ny_url, "eier_navn"), _ledd(".")]
         steder = kommuner(numre)
         varianter = ([f" i {visningsord.liste(steder)}"] if steder else []) + (
             [f" i {len(steder)} kommuner"] if len(steder) > 1 else []) + [""]
         for sted in varianter:
             ut = hode + ([_ledd(sted)] if sted else []) + hale
             if len("".join(x["tekst"] for x in ut)) <= publiseringsvakt.AVSNITTSGRENSE:
-                break
-        return ut
+                return ut
+        # INGEN FORM FÅR PLASS i ett avsnitt: to lange selskapsnavn.
+        return None
 
     grupper: dict[tuple[str, str], list[str]] = defaultdict(list)
     for h in sorted(alle, key=lambda h: h["entity_id"]):
@@ -12439,8 +12634,11 @@ def ukas_endring(uke: dict | None, felles: Felles) -> list[dict] | None:
                            lambda h=h, fra=fra, til=til: kapasitetssetning(h, fra, til)))
     for s in eierskifter(alle, felles):
         kandidater.append((-s["tonn"], 1, f"{s['fra']}>{s['til']}", lambda s=s: s["ledd"]))
+    # EN SETNING SOM IKKE FÅR PLASS I ETT AVSNITT, står ikke: porten ville
+    # stoppet bygget på den, en mandag ingen ser på.
     for *_, setning in sorted(kandidater, key=lambda k: k[:3]):
-        if ut := setning():
+        ut = setning()
+        if ut and len("".join(x["tekst"] for x in ut)) <= publiseringsvakt.AVSNITTSGRENSE:
             return ut
 
     # ELLERS EN NY LOKALITET, den med størst kapasitet i tonn.
