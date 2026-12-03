@@ -1,21 +1,26 @@
 {# /fasiten/<type>/: én type maskinanslag, uke for uke. Se
    `nettsted._maskintyper()`.
 
-   SAMME FORM SOM /fasiten/havbruksfondet-2026/ (16a): per forsegling
+   SAMME FORM SOM /fasiten/havbruksfondet-2026/ (16a): per låsing
    tidspunktet, summen, åpningsdatoen, anslaget og filene. Her er en
-   forsegling én uke, og anslaget er én rad per produksjonsområde med
-   begge referansene ved siden av. Utfall og skår står når de finnes.
+   låsing én uke, og anslaget er én rad per produksjonsområde med
+   begge referansene ved siden av. Utfall og avvik står når de finnes.
+
+   ORDENE (R1c, 03.12.2026): «låst», «har fått svar», «telles ikke», «på
+   prøve» og «sannsynlighet» der siden sa «forseglet», «avgjort», «skåres
+   ikke», «prøvetype» og «konfidens». Koden, fasiten.json og ankrene heter
+   som før.
 
    INGEN TYPENAVN I MALEN (16b, 1a). Navnet, ingressen og adressen står i
    `nettsted.ANSLAGSTYPER`; ukene, tallene og summene leses av
    fasiten.json, ukefilene og stemplene.
 
-   EN AVGJORT RAD SKRIVES LIKT enten den traff eller bommet: se
-   `utfall()` i fasit-felles.html.j2. Ukene står åpne først, så avgjorte,
-   etter åpningsdato.
+   EN RAD SOM HAR FÅTT SVAR, SKRIVES LIKT enten den traff eller bommet: se
+   `utfall()` i fasit-felles.html.j2. Ukene står åpne først, så de som har
+   fått svar, etter åpningsdato.
 
    DE VALGFRIE KOLONNENE (16b, 1e) står bare når en rad i uka har feltet:
-   konfidens og intervall har ingen maskinrad i dag, referansene har
+   sannsynlighet og intervall har ingen maskinrad i dag, referansene har
    alle. #}
 {% extends "base.html.j2" %}
 {% from "fasit-felles.html.j2" import utfall, kontroll %}
@@ -34,7 +39,7 @@
 
 {% block innhold %}
 {# BRED SKJERM (16b, 4): hver uke har innholdet til venstre og
-   forseglingen til høyre fra 1100 px (`.fasit-rad` i stilarket):
+   låsingen til høyre fra 1100 px (`.fasit-rad` i stilarket):
    tidspunktet, åpningsdatoen og knappen til ukefila. På smal skjerm står
    de etter innholdet, i markupens rekkefølge.
 
@@ -43,7 +48,7 @@
    til høyre. #}
 <div class="ark fasit-hode">
 <div class="fasit-innhold">
-{% if t.provetype %}<p class="etikett">Prøvetype</p>{% endif %}
+{% if t.provetype %}<p class="etikett">På prøve</p>{% endif %}
 <h1>{{ t.navn }}</h1>
 <div class="fasit-ingress">
   {% for linje in t.ingress %}<p>{{ linje }}</p>
@@ -67,7 +72,7 @@
       <tr>
         <th scope="col">Område</th>
         <th scope="col" class="tall">Anslag</th>
-        {% if g.har_konfidens %}<th scope="col" class="tall">Konfidens</th>{% endif %}
+        {% if g.har_konfidens %}<th scope="col" class="tall">Sannsynlighet</th>{% endif %}
         {% if g.har_intervall %}<th scope="col">Intervall</th>{% endif %}
         <th scope="col" class="tall">Siste verdi</th>
         <th scope="col" class="tall">I fjor</th>
@@ -89,9 +94,9 @@
     </tbody>
   </table>
   </div>
-  {# AVRUNDET PÅ SIDEN (16b, rettinger 4); fila har den forseglede verdien. #}
-  <p class="tabellnote">Avrundet. Den forseglede verdien står i ukefila.</p>
-  {# HVORFOR RADER IKKE SKÅRES, i klartekst (16b, rettinger 5). #}
+  {# AVRUNDET PÅ SIDEN (16b, rettinger 4); fila har den låste verdien. #}
+  <p class="tabellnote">Avrundet. Den låste verdien står i ukefila.</p>
+  {# HVORFOR RADER IKKE TELLES, i klartekst (16b, rettinger 5). #}
   {% if g.skaares_ikke_grunn %}
   <div class="tabellnote fasit-ute">
     {% for linje in g.skaares_ikke_grunn.innledning %}<p>{{ linje }}</p>
@@ -105,7 +110,7 @@
 </div>
 
 <div class="fasit-seglkolonne">
-  <p class="fasit-meta">Forseglet <time datetime="{{ g.forseglet }}">{{ g.forseglet_vist }}</time></p>
+  <p class="fasit-meta">Låst <time datetime="{{ g.forseglet }}">{{ g.forseglet_vist }}</time></p>
   <p class="fasit-meta">Fasiten åpner <time datetime="{{ g.aapner }}">{{ g.aapner|kortdato }}</time> · {{ g.status_vist }}</p>
   {# UKEFILA, TIL Å LESE (R1c, 1a): ingen `download`, og `_headers` gir
      den text/plain. Stemplene står i «Kontroller selv» nederst. #}
@@ -125,7 +130,7 @@
   <dl class="bevisliste fasit-forseglinger">
     {% for g in t.grupper %}
     <div>
-      <dt>{{ g.navn[:1]|upper }}{{ g.navn[1:] }} · forseglet <time datetime="{{ g.forseglet }}">{{ g.forseglet_vist }}</time>
+      <dt>{{ g.navn[:1]|upper }}{{ g.navn[1:] }} · låst <time datetime="{{ g.forseglet }}">{{ g.forseglet_vist }}</time>
         {%- if g.blokk %} · Bitcoin-blokk {{ g.blokk }}{% endif %}</dt>
       <dd>Fingeravtrykk (sha256):
         <code class="tall-mono fasit-sum" data-felt="sha256">{{ g.sha256 }}</code></dd>

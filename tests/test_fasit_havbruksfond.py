@@ -321,5 +321,5 @@ def test_fasitsiden_viser_utfallet_per_paastand(torr2025, tmp_path):
     assert "Fiskeridirektoratet har publisert fordelingen for 2025." in tekst
     oversikt = _tekst(_main((tmp_path / "fasiten" / "index.html").read_text("utf-8")))
     avgjort = ventet.count("traff") + ventet.count("bom")
-    assert (f"{avgjort} avgjort: {ventet.count('traff')} traff, {ventet.count('bom')} "
-            f"bom") in oversikt
+    assert (f"{avgjort} har fått svar: {ventet.count('traff')} traff, "
+            f"{ventet.count('bom')} bom") in oversikt

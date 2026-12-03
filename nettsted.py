@@ -9299,7 +9299,7 @@ def skriv_llms(rot: Path, felles: Felles, uker=(), kommuner=(),
             f"  av klarert lokalitets-MTB som Havbruksfondet fordeles etter.")
     if fasiten:
         endringer += (
-            f"\n- [Fasiten]({u(f'/{FASIT_STI}/')}): anslag forseglet før svaret "
+            f"\n- [Fasiten]({u(f'/{FASIT_STI}/')}): anslag låst før svaret "
             f"var kjent, med\n"
             f"  fila, OpenTimestamps-stempelet og utfallet for hvert.")
     tekst = f"""# Kystloggen
@@ -10633,7 +10633,7 @@ def bygg_fasit_havbruksfond(fasit: dict | None = None,
     # FØR FASITEN ER KVITTERT venter påstanden på fordelingen. Er
     # regnearket arkivert, eller fasiten kvittert uten et utfall for
     # påstanden, er det ikke fordelingen den venter på.
-    venter = ("Ikke avgjort ennå" if fasit or status["publisert"]
+    venter = ("Har ikke fått svar ennå" if fasit or status["publisert"]
               else "Venter på fordelingen")
 
     def paastand(p: dict) -> dict:
@@ -10663,9 +10663,9 @@ def bygg_fasit_havbruksfond(fasit: dict | None = None,
     treff = sum(p["kode"] == "traff" for p in alle)
     bom = sum(p["kode"] == "bom" for p in alle)
     if treff or bom:
-        # «7 avgjort: 6 traff, 1 bom», og de som står igjen. Samme form
-        # som maskinanslagene (`_oppsummert()`), fra økt 16b; til da «6
-        # treff og 1 bom av 10 påstander».
+        # «7 har fått svar: 6 traff, 1 bom», og de som står igjen. Samme
+        # form som maskinanslagene (`_oppsummert()`), fra økt 16b; til da
+        # «6 treff og 1 bom av 10 påstander».
         oppsummert = _oppsummert(treff, bom, len(alle) - treff - bom)
     else:
         oppsummert = alle[0]["status"]
@@ -10691,12 +10691,15 @@ def bygg_fasit_havbruksfond(fasit: dict | None = None,
 
 
 def _oppsummert(treff: int, bom: int, rest: int = 0) -> str:
-    """«13 avgjort: 9 traff, 4 bom», og hvor mange som står igjen.
+    """«13 har fått svar: 9 traff, 4 bom», og hvor mange som står igjen.
 
     Samme linje for alle typene under /fasiten/ og på forsiden (16b, 1b).
-    En bom telles med i samme setning som et treff, aldri for seg."""
-    ut = f"{treff + bom} avgjort: {treff} traff, {bom} bom"
-    return ut + (f", {rest} ikke avgjort" if rest else "")
+    En bom telles med i samme setning som et treff, aldri for seg.
+
+    «HAR FÅTT SVAR», ikke «avgjort» (R1c, 03.12.2026): ordet er leserens.
+    Koden og fasiten.json sier fortsatt `avgjort`."""
+    ut = f"{treff + bom} har fått svar: {treff} traff, {bom} bom"
+    return ut + (f", {rest} har ikke fått svar" if rest else "")
 
 
 # ------------------------------------------------- maskinanslagene
@@ -10736,7 +10739,7 @@ ANSLAGSTYPER = {
         "ingress": (
             "Hvor mange lokaliteter som blir brakklagt i hvert produksjonsområde "
             "de neste fire ukene.",
-            "Forseglet hver mandag og målt mot to enkle referanser: siste verdi "
+            "Låst hver mandag og målt mot to enkle referanser: siste verdi "
             "og de samme ukene i fjor.",
         ),
     },
@@ -10753,7 +10756,7 @@ ANSLAGSTYPER = {
         "ingress": (
             "Snittet av voksne hunnlus per fisk i hvert produksjonsområde om "
             "fire uker.",
-            "Forseglet hver mandag og målt mot to enkle referanser: siste verdi "
+            "Låst hver mandag og målt mot to enkle referanser: siste verdi "
             "og samme uke i fjor.",
         ),
     },
@@ -10803,7 +10806,9 @@ def _forseglet_vist(stempel: str) -> str:
 
 
 # Raden slik fasiten.json skriver statusen, og slik siden gjør det.
-MASKINSTATUS = {"åpen": "Åpen", "skåres ikke": "Skåres ikke"}
+# «TELLES IKKE» er leserens ord for registreringens «skåres ikke» (R1c,
+# 03.12.2026): raden er ikke med i tellingen av treff og bom.
+MASKINSTATUS = {"åpen": "Åpen", "skåres ikke": "Telles ikke"}
 
 
 def _skaares_ikke_grunn(rader: list[dict]) -> dict | None:
@@ -10832,11 +10837,11 @@ def _skaares_ikke_grunn(rader: list[dict]) -> dict | None:
     funn = [(r, form.search(str(r.get("grunn") or ""))) for r in ute]
     grenser = {m.group(2) for _, m in funn if m}
     if not all(m for _, m in funn) or len(grenser) != 1:
-        return {"innledning": ["Skåres ikke: anslaget, en referanse eller utfallet "
+        return {"innledning": ["Telles ikke: anslaget, en referanse eller utfallet "
                                "kan ikke regnes ut."], "punkter": []}
     omraader = [str(r["po"]) for r, _ in sorted(funn, key=lambda x: int(x[0]["po"]))]
-    hvem = (f"Område {omraader[0]} skåres" if len(omraader) == 1 else
-            f"Områdene {visningsord.liste(omraader, 'og')} skåres")
+    hvem = (f"Område {omraader[0]} telles" if len(omraader) == 1 else
+            f"Områdene {visningsord.liste(omraader, 'og')} telles")
     punkter = []
     for r, m in sorted(funn, key=lambda x: int(x[0]["po"])):
         uke = f"uke {int(m.group(4))}, {m.group(3)}"
@@ -10930,7 +10935,7 @@ def _maskintyper(f: dict, felles: Felles | None) -> list[dict]:
             bom = sum(x["ord"] == "Bom" for x in rader)
             if apne:
                 status = "aapen"
-                vist = "Åpen" + (f"{SKILLE}{skaares_ikke} skåres ikke" if skaares_ikke else "")
+                vist = "Åpen" + (f"{SKILLE}{skaares_ikke} telles ikke" if skaares_ikke else "")
             elif traff or bom:
                 status, vist = "avgjort", _oppsummert(traff, bom)
             else:
@@ -10976,10 +10981,10 @@ def _maskintyper(f: dict, felles: Felles | None) -> list[dict]:
             "provetype": provetype, "kilder": meta["kilder"],
             "ingress": meta["ingress"],
             "grupper": grupper,
-            # «N av 12 uker avgjort» til det er 12, så dommen (1b).
-            "uker_vist": (f"{avgjorte_uker} av {min_uker} uker avgjort"
+            # «N av 12 uker har fått svar» til det er 12, så dommen (1b).
+            "uker_vist": (f"{avgjorte_uker} av {min_uker} uker har fått svar"
                           if avgjorte_uker < min_uker else
-                          f"{avgjorte_uker} uker avgjort, {liste.get('dom', '')}"),
+                          f"{avgjorte_uker} uker har fått svar, {liste.get('dom', '')}"),
             "avgjorte_uker": avgjorte_uker, "min_uker": min_uker,
             "oppsummert": _oppsummert(traff, bom) if traff or bom else "",
             # SISTE FORSEGLEDE UKE: forsiden.
@@ -11140,10 +11145,13 @@ def skriv_fasiten(rot: Path, felles: Felles | None = None,
     datoer = visningsord.liste(
         [visningsord.kortdato(s["dato"]) for s in d["forseglinger"]], "og")
 
-    tittel = f"Havbruksfondet {d['aar']}: anslagene våre, forseglet før fordelingen"
-    beskrivelse = (f"Fordelingen fra Havbruksfondet {d['aar']} per kommune og "
-                   f"fylkeskommune, regnet ut fra Akvakulturregisteret og "
-                   f"forseglet {datoer}, med filene og stemplene.")
+    # «LÅST», ikke «forseglet» (R1c, 03.12.2026): i tittelen, beskrivelsen
+    # og linja søket viser. Søkeordene har begge, så den som søker på det
+    # gamle ordet, finner siden. Adressen står.
+    tittel = f"Havbruksfondet {d['aar']}: anslagene våre, låst før fordelingen"
+    beskrivelse = (f"Hvor stor del av Havbruksfondet {d['aar']} hver kommune og "
+                   f"fylkeskommune får, regnet ut fra Akvakulturregisteret og "
+                   f"låst {datoer}, før fordelingen var kjent.")
     sti = rot / h.FASITMAPPE / "index.html"
     html = miljo.get_template("fasit-havbruksfond.html.j2").render(
         d=d, **_grunnkontekst(
@@ -11151,8 +11159,8 @@ def skriv_fasiten(rot: Path, felles: Felles | None = None,
             tittel=f"{tittel} — Kystloggen", beskrivelse=beskrivelse,
             jsonld=_jsonld_fasit(tittel, beskrivelse, vilkaar, d),
             proveniens_tekst=proveniens_tekst, sidetype="Fasit", meny_aktiv="fasiten",
-            undertittel=f"Forseglet {datoer}{SKILLE}{d['oppsummert']}",
-            soketekst="fasit anslag forseglet"))
+            undertittel=f"Låst {datoer}{SKILLE}{d['oppsummert']}",
+            soketekst="fasit anslag låst forseglet"))
     skriv_side(sti, html)
 
     # ÉN SIDE PER TYPE MASKINANSLAG, i samme form som havbruksfondets.
@@ -11167,10 +11175,10 @@ def skriv_fasiten(rot: Path, felles: Felles | None = None,
                           (d["fasit"] or {}).get("hentet", ""))
     oversikt_proveniens = proveniens(alt.gjelder, alt.hentet, kilde=alt.kilde)
     for t in o["typer"]:
-        tittel = f"{t['navn']}: anslagene våre, forseglet hver uke"
-        beskrivelse = (f"{t['navn']}: anslag per produksjonsområde, forseglet hver "
-                       f"mandag før utfallet er kjent, med fila, stempelet og "
-                       f"utfallet for hver uke.")
+        tittel = f"{t['navn']}: anslagene våre, låst hver uke"
+        beskrivelse = (f"{t['navn']}: anslag per produksjonsområde, låst hver "
+                       f"mandag før utfallet er kjent, med ukefila og utfallet "
+                       f"for hver uke.")
         side = rot / FASIT_STI / t["slug"] / "index.html"
         html = miljo.get_template("fasit-type.html.j2").render(
             t=t, o=o, **_grunnkontekst(
@@ -11181,12 +11189,12 @@ def skriv_fasiten(rot: Path, felles: Felles | None = None,
                                                        for g in t["grupper"])),
                 proveniens_tekst=lus_proveniens, sidetype="Fasit", meny_aktiv="fasiten",
                 undertittel=f"{t['uker_vist'][:1].upper()}{t['uker_vist'][1:]}",
-                soketekst="fasit anslag forseglet"))
+                soketekst="fasit anslag låst forseglet"))
         skriv_side(side, html)
 
     oversikt = rot / FASIT_STI / "index.html"
-    beskrivelse = ("Anslag Kystloggen har forseglet før svaret var kjent, "
-                   "med fila, stempelet og utfallet for hvert.")
+    beskrivelse = ("Anslag Kystloggen har låst før svaret var kjent, og "
+                   "hvordan det gikk, også når vi bommer.")
     kilder = tuple(dict.fromkeys(KOMMUNE_KILDER + tuple(
         k for t in o["typer"] for k in t["kilder"])))
     html = miljo.get_template("fasiten.html.j2").render(
@@ -11195,7 +11203,7 @@ def skriv_fasiten(rot: Path, felles: Felles | None = None,
             tittel="Fasiten — Kystloggen", beskrivelse=beskrivelse,
             jsonld="", proveniens_tekst=oversikt_proveniens, sidetype="Liste",
             meny_aktiv="fasiten",
-            undertittel="Forseglede anslag og utfallet",
+            undertittel="Låste anslag og hvordan det gikk",
             soketekst="fasiten fasit anslag"))
     skriv_side(oversikt, html)
     return [f"/{FASIT_STI}/", d["sti"]] + [t["sti"] for t in o["typer"]]

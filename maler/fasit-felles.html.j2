@@ -1,12 +1,13 @@
 {# Det sidene under /fasiten/ skriver likt. Ingen typenavn her.
 
-   EN AVGJORT PÅSTAND SKRIVES LIKT ENTEN DEN TRAFF ELLER BOMMET (16b, 1f):
-   samme celle, samme skrift, ordet først og så det som finnes av utfall,
-   avvik og konfidens. Ingen farge, ingen uthevning og ingen forklaring i
-   raden: en bom står der datoen setter den, som et treff.
+   EN PÅSTAND SOM HAR FÅTT SVAR, SKRIVES LIKT ENTEN DEN TRAFF ELLER BOMMET
+   (16b, 1f): samme celle, samme skrift, ordet først og så det som finnes
+   av utfall, avvik og sannsynlighet. Ingen farge, ingen uthevning og ingen
+   forklaring i raden: en bom står der datoen setter den, som et treff.
 
-   «vi sa» er konfidensen da påstanden ble forseglet. Bare havbruksfondets
-   påstander har en; et punktanslag har ingen sannsynlighet å bomme på. #}
+   «vi sa» er sannsynligheten da påstanden ble låst (filas `konfidens`).
+   Bare havbruksfondets påstander har en; et punktanslag har ingen
+   sannsynlighet å bomme på. #}
 
 {% macro utfall(p) -%}
 {%- if p.ord %}{{ p.ord }}
@@ -33,7 +34,7 @@
    opentimestamps.org viser blokka stempelet står i (målt for
    havbruksfondet 10.11.2026).
 
-   `caller()` er lista over hver forsegling på siden: tidspunktet,
+   `caller()` er lista over hver låsing på siden: tidspunktet,
    Bitcoin-blokka, hele fingeravtrykket og filene. BARE HER har en lenke
    til en forseglet fil eller et stempel `download`: et stempel åpnes ikke
    i en nettleser, og fila skal ned urørt for at summen skal stemme.

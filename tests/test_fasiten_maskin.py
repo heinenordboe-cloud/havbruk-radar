@@ -159,16 +159,22 @@ def test_oversikten_har_aapne_foerst_og_bommen_der_datoen_setter_den(konstruert)
         "11.01.2027 Brakklegging per produksjonsområde, uke 48, 2026 23.11.2026 13 Åpen"]
     assert avgjorte == [
         "28.12.2026 Brakklegging per produksjonsområde, uke 46, 2026 10.11.2026 13 "
-        "13 avgjort: 0 traff, 13 bom",
+        "13 har fått svar: 0 traff, 13 bom",
         "04.01.2027 Brakklegging per produksjonsområde, uke 47, 2026 17.11.2026 13 "
-        "13 avgjort: 13 traff, 0 bom"]
+        "13 har fått svar: 13 traff, 0 bom"]
     tekst = _tekst(_main(side))
     assert ("Neste fasit 11.01.2027 · Brakklegging per produksjonsområde, uke 48, 2026 · "
             "13 påstander") in tekst
-    assert "Brakklegging per produksjonsområde: 2 av 12 uker avgjort." in tekst
-    # Prøvetypen står nederst, merket, og etter regelen om nye typer.
-    assert tekst.index("Prøvetype Voksne hunnlus per fisk, per produksjonsområde") > tekst.index(
-        "Avgjorte påstander")
+    assert "Brakklegging per produksjonsområde: 2 av 12 uker har fått svar." in tekst
+    # Typen på prøve står nederst, merket, og etter påstandene som har fått
+    # svar. Ordene er leserens (R1c, 03.12.2026): «avgjort», «prøvetype»,
+    # «forseglet» og «skåres ikke» står ikke i teksten utenfor «Kontroller
+    # selv».
+    assert tekst.index("På prøve Voksne hunnlus per fisk, per produksjonsområde") > tekst.index(
+        "Påstander som har fått svar, etter åpningsdato.")
+    utenfor = _tekst(re.sub(r'<details[^>]*id="sjekk".*?</details>', "", _main(side), flags=re.S))
+    for ord_ in ("vgjort", "røvetype", "orsegl", "kåres", "tempel", "templ"):
+        assert ord_ not in utenfor, ord_
 
 
 def test_en_uke_som_bommet_og_en_som_traff_har_like_rader(konstruert):
@@ -193,7 +199,7 @@ def test_en_uke_som_bommet_og_en_som_traff_har_like_rader(konstruert):
 def test_anslagene_har_en_desimal_og_fila_har_den_forseglede(konstruert, ekte_maskin):
     """3,548 sto ved siden av 4,0829 (16b, rettinger 4). Hver tallcelle på
     en typeside har like mange desimaler, avrundet: én for K2, to for K6
-    (Heine, 16b). Under hver tabell står at den forseglede verdien står i
+    (Heine, 16b). Under hver tabell står at den låste verdien står i
     ukefila. Ukefila og kopien er uendret."""
     assert nettsted._maaltall(4.0829, 1) == "4,1"
     assert nettsted._maaltall(3.548, 1) == "3,5"
@@ -208,7 +214,7 @@ def test_anslagene_har_en_desimal_og_fila_har_den_forseglede(konstruert, ekte_ma
                             side)
         assert celler and all(re.fullmatch(rf"{form}|–", c) for c in celler), slug
         tabeller = len(re.findall(r'<table[^>]*class="[^"]*\bfasit-anslag\b', side))
-        assert side.count("Avrundet. Den forseglede verdien står i ukefila.") == tabeller, slug
+        assert side.count("Avrundet. Den låste verdien står i ukefila.") == tabeller, slug
     # Kopien av ukefila er byte for byte den forseglede.
     import skaar_anslag
     for k in skaar_anslag.forseglede_kopier(_til_uke_48(_ekte(ekte_maskin))):
@@ -227,7 +233,7 @@ def test_grunnen_til_skaares_ikke_staar_i_klartekst():
         {"po": 1, "status": "skåres ikke", "grunn": f"skåres ikke: referanse a mangler ({g} 2026-W44); "
                                                     "anslaget mangler (det bygger på referanse a)"}]
     assert nettsted._skaares_ikke_grunn(rader) == {
-        "innledning": ["Områdene 1 og 13 skåres ikke.",
+        "innledning": ["Områdene 1 og 13 telles ikke.",
                        "Der hadde færre enn 5 lokaliteter lusetall og lusegrense i uka "
                        "verdien gjelder:"],
         "punkter": ["Område 1: siste verdi (uke 44, 2026). Anslaget bygger på den og "
@@ -235,7 +241,10 @@ def test_grunnen_til_skaares_ikke_staar_i_klartekst():
                     "Område 13: verdien i fjor (uke 52, 2025)."]}
     assert nettsted._skaares_ikke_grunn(rader[1:2]) is None
     rart = [{"po": 4, "status": "skåres ikke", "grunn": "skåres ikke: utfallet mangler"}]
-    assert nettsted._skaares_ikke_grunn(rart)["punkter"] == []
+    assert nettsted._skaares_ikke_grunn(rart) == {
+        "innledning": ["Telles ikke: anslaget, en referanse eller utfallet kan ikke "
+                       "regnes ut."], "punkter": []}
+    assert nettsted._skaares_ikke_grunn(rader[:1])["innledning"][0] == "Område 13 telles ikke."
 
 
 def test_typesiden_har_aapne_uker_foerst_og_saa_etter_aapningsdato(konstruert):
@@ -244,7 +253,7 @@ def test_typesiden_har_aapne_uker_foerst_og_saa_etter_aapningsdato(konstruert):
                       type_) == [
         "uke-2026-48", "uke-2026-46", "uke-2026-47"]
     tekst = _tekst(_main(type_))
-    assert "2 av 12 uker avgjort. 26 avgjort: 13 traff, 13 bom." in tekst
+    assert "2 av 12 uker har fått svar. 26 har fått svar: 13 traff, 13 bom." in tekst
     # Den åpne uka har ingen statuskolonne: tretten «Åpen» er én
     # forklaring gjentatt per rad.
     assert "<th scope=\"col\">Status</th>" not in type_.split('id="uke-2026-46"')[0]
@@ -297,7 +306,7 @@ def test_typesiden_har_les_ukefila_og_hver_uke_i_kontroller_selv(konstruert):
         assert f'<a href="{fil}" download>Ukefila</a>' in rad
         assert f'<a href="{fil}.ots" download>Stempelet</a>' in rad
         assert re.search(r'data-felt="sha256">[0-9a-f]{64}</code>', rad), rad
-        assert " · forseglet " in _tekst(rad)
+        assert " · låst " in _tekst(rad)
 
 
 def test_slik_sjekker_du_oss_bruker_siste_uke_med_blokka(ekte_maskin, monkeypatch):
@@ -455,7 +464,10 @@ def test_portens_bygg_har_en_side_per_type_og_neste_fasit(ekte_maskin):
     tekst = _tekst(_main((NETTSTED / "fasiten" / "index.html").read_text("utf-8")))
     assert "Neste fasit" in tekst and "Kontroller selv at anslaget ikke er endret" in tekst
     assert ("Nye typer anslag legges bare til etter at de er målt mot enkle referanser, "
-            "og registreres og stemples før første forsegling.") in tekst
+            "og registreres før det første anslaget låses.") in tekst
+    # Stemplingen av registreringen står i «Kontroller selv» (R1c).
+    assert ("Registreringen av en ny type anslag stemples på samme måte, før det "
+            "første anslaget låses.") in tekst
 
 
 @trenger_bygg

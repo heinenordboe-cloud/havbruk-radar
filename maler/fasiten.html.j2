@@ -1,5 +1,10 @@
-{# /fasiten/: anslagene vi har forseglet, og hvordan det gikk. Se
+{# /fasiten/: anslagene vi har låst, og hvordan det gikk. Se
    `nettsted.bygg_fasiten()` og `skriv_fasiten()`.
+
+   ORDENE (R1c, 03.12.2026): siden sier «låst», «har fått svar», «telles
+   ikke» og «på prøve» der den sa «forseglet», «avgjort», «skåres ikke» og
+   «prøvetype». Leseren er fra næringa og kan fasit og påstand, ikke våre
+   ord for verktøyene. Koden, filnavnene og ankrene heter som før.
 
    ANSLAG STÅR BARE HER (Heine, 10.11.2026), alltid forseglet og skåret,
    bare på PO- og kommunenivå. Resten av nettstedet er målte tall.
@@ -14,9 +19,16 @@
    en type, eller havbruksfondets to forseglinger, med antall påstander
    og status. Påstandene står på typesiden.
 
-   TEKSTEN UNDER H1 OG FØR PRØVETYPENE er godkjent av Heine 16.11.2026.
-   Den siste setningen er Heines ordrett fra 16b (1h): 117 tegn, delt i
-   to avsnitt foran «og» med ordene uendret (110-grensa). #}
+   INGRESSEN ER HEINES ORDRETT (R1c, 03.12.2026), to setninger i hvert
+   sitt avsnitt. Den andre sto til da for seg under tabellene («Ellers
+   viser Kystloggen bare målte tall. Anslag står bare her.»); den siste
+   halvdelen sier ingressens første ord nå.
+
+   REGELEN OM NYE TYPER, før typene på prøve, var Heines fra 16b (1h): «…
+   og registreres og stemples før første forsegling.» Fra R1c står
+   stemplingen i «Kontroller selv» nederst, der stempelet forklares, og
+   setningen her sier bare rekkefølgen. Delt i to avsnitt foran «og»
+   (110-grensa). #}
 {% extends "base.html.j2" %}
 {% from "fasit-felles.html.j2" import kontroll %}
 
@@ -40,7 +52,7 @@
     <tr>
       <th scope="col">Åpner</th>
       <th scope="col">Anslag</th>
-      <th scope="col">Forseglet</th>
+      <th scope="col">Låst</th>
       <th scope="col" class="tall">Påstander</th>
       <th scope="col">Status</th>
     </tr>
@@ -77,7 +89,8 @@
 <div class="fasit-innhold">
 <h1>Fasiten</h1>
 <div class="fasit-ingress">
-  <p>Anslag vi har forseglet før svaret var kjent, og hvordan det gikk.</p>
+  <p>Her låser vi anslag før svaret er kjent, og viser etterpå hvordan det gikk, også når vi bommer.</p>
+  <p>Ellers viser Kystloggen bare målte tall.</p>
 </div>
 </div>
 {% if o.neste %}
@@ -98,18 +111,16 @@
 {% endfor %}
 
 {% if o.avgjorte %}
-{{ tabell("fasit-avgjorte", "Avgjorte påstander, etter åpningsdato.", o.avgjorte) }}
+{{ tabell("fasit-avgjorte", "Påstander som har fått svar, etter åpningsdato.", o.avgjorte) }}
 {% else %}
-<p class="tomt">Ingen påstander er avgjort ennå.</p>
+<p class="tomt">Ingen påstander har fått svar ennå.</p>
 {% endif %}
 
-<p class="historikk-forklaring">Ellers viser Kystloggen bare målte tall. Anslag står bare her.</p>
-
-{# PRØVETYPENE NEDERST (16b, 1c): forseglet og skåret som de andre, men
-   ikke et hovedresultat. Merket med ordet, ikke bare med plassen. #}
+{# TYPENE PÅ PRØVE NEDERST (16b, 1c): låst og målt som de andre, men ikke
+   et hovedresultat. Merket med ordet, ikke bare med plassen. #}
 {% for t in o.provetyper %}
 <section class="fasit-provetype" aria-labelledby="{{ t.slug }}-tittel">
-  <p class="etikett">Prøvetype</p>
+  <p class="etikett">På prøve</p>
   <h2 id="{{ t.slug }}-tittel"><a href="{{ t.sti }}">{{ t.navn }}</a></h2>
   {{ tabell("fasit-" ~ t.slug, "Ukene, åpne først, så etter åpningsdato.", t.grupper, true) }}
   <p class="tabellnote">{{ t.uker_vist[:1]|upper }}{{ t.uker_vist[1:] }}.</p>
@@ -118,14 +129,18 @@
 
 <div class="fasit-regel">
   <p>Nye typer anslag legges bare til etter at de er målt mot enkle referanser,</p>
-  <p>og registreres og stemples før første forsegling.</p>
+  <p>og registreres før det første anslaget låses.</p>
 </div>
 
 {# KONTROLLER SELV, lukket (R1c, 1b): de tre punktene på den siste uka
-   som har stempelet med blokka. Hver uke og hver forsegling står med
-   fingeravtrykket og filene på siden for typen. #}
+   som har stempelet med blokka. Hver uke og hver låsing står med
+   fingeravtrykket og filene på siden for typen. Under punktene står det
+   regelen over sa til 03.12.2026: også registreringen av en ny type er
+   stemplet. #}
 {% if o.sjekk %}
-{% call kontroll(o.sjekk.fil, o.sjekk.komplett, o.sjekk.sha256, "/fasiten/") %}{% endcall %}
+{% call kontroll(o.sjekk.fil, o.sjekk.komplett, o.sjekk.sha256, "/fasiten/") %}
+  <p>Registreringen av en ny type anslag stemples på samme måte, før det første anslaget låses.</p>
+{% endcall %}
 {% endif %}
 </div>
 {% endblock %}

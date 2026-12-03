@@ -375,29 +375,31 @@ def fasitsider(tmp_path_factory):
     return ut
 
 
-# TEKSTEN HEINE GODKJENTE 16.11.2026, i den rekkefølgen den står på siden.
-# Hver linje skal stå ordrett. Ingressens første setning og «Feil hvis»
-# står i flere avsnitt på siden (110-grensa); her er de én linje, for det
-# er ordene som er godkjent.
+# TEKSTEN HEINE GODKJENTE, i den rekkefølgen den står på siden: påstandene
+# 16.11.2026, ingressen og ordene rundt blokkene 03.12.2026 (R1c: «låst» og
+# «sannsynlighet» der det sto «forseglet» og «konfidens»). Hver linje skal
+# stå ordrett. Ingressens første setning, «Feil hvis» og noten under
+# tabellen står i flere avsnitt på siden (110-grensa); her er de én linje,
+# for det er ordene som er godkjent.
 TEKSTEN = [
-    "Havbruksfondet 2026: anslagene våre, forseglet før fordelingen",
-    "Vi regnet ut fordelingen fra Akvakulturregisteret og forseglet anslagene "
-    "før Fiskeridirektoratet publiserte den. Når fordelingen kommer, står "
-    "fasiten her, også der vi bommer.",
-    "Fordelingen for 2026 er ikke publisert ennå. Andelen sier hvor stor del av "
-    "utbetalingen hver kommune får, ikke hvor mye. Beløpet avhenger av hva "
-    "staten har fått inn, og det anslår vi ikke.",
-    "Forseglet 12.10.2026",
+    "Havbruksfondet 2026: anslagene våre, låst før fordelingen",
+    "Vi har regnet ut hvor stor del av havbruksfondet hver kommune og "
+    "fylkeskommune får i 2026, og låst svaret før Fiskeridirektoratet "
+    "publiserer fordelingen. Når den kommer, viser vi her hvor nær vi var, "
+    "også der vi bommer. Vi anslår andelen, ikke beløpet. Beløpet avhenger av "
+    "hva staten får inn.",
+    "Fordelingen for 2026 er ikke publisert ennå.",
+    "Låst 12.10.2026",
     "Andelen for hver av de 143 kommunene og 8 fylkeskommunene, regnet ut fra "
     "registeret 31.08 og 07.09.2026.",
     "Påstanden: Alle ligger innenfor 0,05 prosentpoeng av Fiskeridirektoratets andel.",
     "Feil hvis: én kommune eller fylkeskommune bommer med mer, kommunene ikke er "
     "de samme 143, eller noen kommune får en ekstra del for ny kapasitet.",
-    "Konfidens 75 % · Venter på fordelingen",
+    "Sannsynlighet 75 % · Venter på fordelingen",
     "Les anslaget",
-    "Forseglet 09.11.2026",
+    "Låst 09.11.2026",
     "Ni skarpere påstander, som hver kan avgjøres for seg.",
-    "Nr. Påstanden Konfidens Status",
+    "Nr. Påstanden Sannsynlighet Status",
     "1 De 89 kommunene der ingenting er endret siden 2025, har samme MTB som i "
     "2025, ±1 tonn 90 % Venter på fordelingen",
     "2 De 26 kommunene med nye, borte eller endrede lokaliteter har den MTB-en "
@@ -415,9 +417,9 @@ TEKSTEN = [
     "enn 12.10 35 % Venter på fordelingen",
     "9 Fylkeskommunene får 20 % av utbetalingen, ±0,001 prosentpoeng 95 % "
     "Venter på fordelingen",
-    "Konfidensen er hvor sikre vi var da vi forseglet. En påstand på 35 % skal "
-    "bomme oftere enn den treffer.",
-    "Ved uenighet gjelder den forseglede fila.",
+    "Sannsynligheten er hvor sikre vi var da vi låste anslaget. En påstand på "
+    "35 % skal bomme oftere enn den treffer.",
+    "Ved uenighet gjelder den låste fila.",
     "Les påstandene",
     # «KONTROLLER SELV», lukket (R1c, 03.12.2026). De tre punktene er Heines
     # ordrett, på den siste forseglingen: fila, stempelet (.ots, der blokka
@@ -431,11 +433,11 @@ TEKSTEN = [
     f"Med kommandolinje: shasum -a 256 {NAVN['2026-11-09']} skal gi "
     f"{SEGL['2026-11-09'][:8]}…{SEGL['2026-11-09'][-4:]}. "
     "Med egen Bitcoin-node: ots verify.",
-    # Under punktene: hver forsegling med blokka, hele fingeravtrykket og
-    # de to nedlastingene. Til 03.12.2026 sto de ved hver blokk over.
-    f"Forseglet 12.10.2026 · Bitcoin-blokk 971138 Fingeravtrykk (sha256): "
+    # Under punktene: hver låsing med blokka, hele fingeravtrykket og de to
+    # nedlastingene. Til 03.12.2026 sto de ved hver blokk over.
+    f"Låst 12.10.2026 · Bitcoin-blokk 971138 Fingeravtrykk (sha256): "
     f"{SEGL['2026-10-12']} Anslaget · Stempelet",
-    f"Forseglet 09.11.2026 · Bitcoin-blokk 975211 Fingeravtrykk (sha256): "
+    f"Låst 09.11.2026 · Bitcoin-blokk 975211 Fingeravtrykk (sha256): "
     f"{SEGL['2026-11-09']} Påstandene · Stempelet",
 ]
 
@@ -493,7 +495,7 @@ def test_tallene_i_paastandene_er_de_forseglede_filenes():
         f"Påstanden: Alle ligger innenfor {margin1} prosentpoeng av "
         f"Fiskeridirektoratets andel.",
         f"kommunene ikke er de samme {len(a['kommuner'])},",
-        f"Konfidens {p1['konfidens']} % ·",
+        f"Sannsynlighet {p1['konfidens']} % ·",
         f"De {len(p2['grupper']['U'])} kommunene der ingenting er endret siden {aar}, "
         f"har samme MTB som i {aar}, ±{tall(r'− (\d+) t,', ps[0]['verdi_min'])} tonn "
         f"{ps[0]['konfidens']} %",
@@ -585,7 +587,10 @@ def test_oversikten_lister_siden(fasitsider):
     main = _main((fasitsider / "fasiten" / "index.html").read_text("utf-8"))
     assert f'<a href="/{MAPPE}/">Havbruksfondet 2026</a>' in main
     assert _mangler(_tekst(main), [
-        "Fasiten", "Anslag vi har forseglet før svaret var kjent, og hvordan det gikk.",
+        "Fasiten",
+        "Her låser vi anslag før svaret er kjent, og viser etterpå hvordan det "
+        "gikk, også når vi bommer. Ellers viser Kystloggen bare målte tall.",
+        "Åpner Anslag Låst Påstander Status",
         "– Havbruksfondet 2026 12.10.2026 og 09.11.2026 10 Venter på fordelingen"]) == []
 
 
@@ -635,7 +640,7 @@ def test_utfallet_staar_per_paastand_naar_fasiten_er_kvittert(tmp_path):
     assert _mangler(tekst, [l for l in TEKSTEN if "Venter på" not in l
                             and "ikke publisert" not in l]) == []
     oversikt = _tekst(_main((med / "fasiten" / "index.html").read_text("utf-8")))
-    assert "9 avgjort: 5 traff, 4 bom, 1 ikke avgjort" in oversikt
+    assert "9 har fått svar: 5 traff, 4 bom, 1 har ikke fått svar" in oversikt
     assert v.tekstfunn(SIDE, ".html", side, set(), set()) == []
 
 
@@ -646,7 +651,7 @@ def test_arkivert_men_ikke_kvittert_er_ikke_avgjort(tmp_path, monkeypatch):
                         lambda: {"publisert": True, "lest": "2026-11-20"})
     nettsted.skriv_fasiten(tmp_path)
     side = (tmp_path / SIDE).read_text("utf-8")
-    assert _statuser(side) == ["Ikke avgjort ennå"] * 10
+    assert _statuser(side) == ["Har ikke fått svar ennå"] * 10
     assert "Fiskeridirektoratet har publisert fordelingen for 2026." in _tekst(_main(side))
 
 
@@ -656,7 +661,7 @@ def test_en_paastand_fasiten_ikke_har_er_ikke_avgjort(tmp_path):
     nettsted.skriv_fasiten(tmp_path, fasit=_fasit("traff", ["traff"] * 3))
     assert _statuser((tmp_path / SIDE).read_text("utf-8")) == (
         ["Traff · vi sa 75 %", "Traff · vi sa 90 %", "Traff · vi sa 80 %",
-         "Traff · vi sa 75 %"] + ["Ikke avgjort ennå"] * 6)
+         "Traff · vi sa 75 %"] + ["Har ikke fått svar ennå"] * 6)
 
 
 @trenger_bygg

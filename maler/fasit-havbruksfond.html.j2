@@ -1,6 +1,11 @@
 {# /fasiten/havbruksfondet-<år>/: anslagene for fordelingen fra
-   Havbruksfondet, slik de ble forseglet, og hvordan det gikk. Se
+   Havbruksfondet, slik de ble låst, og hvordan det gikk. Se
    `nettsted.bygg_fasit_havbruksfond()`.
+
+   ORDENE (R1c, 03.12.2026). Siden sier «låst» og «sannsynlighet» der den
+   sa «forseglet» og «konfidens»: leseren er fra næringa, og det første er
+   våre ord for verktøyene. Filnavnene, ankrene (`forseglet-<dato>`) og
+   koden heter som før, og «forseglet» under er kodens ord for det samme.
 
    HVORFOR SIDEN FINNES (økt 16a, 16.11.2026). Anslagene er to filer i
    kodrepoet, skrevet for verktøyene våre, og de kan ikke endres: en
@@ -9,17 +14,29 @@
    kopi av hver fil og hvert stempel ved siden av seg, byte for byte.
    Ingen skal måtte til kodrepoet for å lese eller sjekke et anslag.
 
-   TEKSTEN ER GODKJENT AV HEINE 16.11.2026 OG STÅR ORDRETT. Det som ikke
-   står som tekst her, leses av de forseglede filene: datoen, summen og
-   konfidensen per påstand, og Bitcoin-blokka av stempelet. Tallene I
+   TEKSTEN ER GODKJENT AV HEINE OG STÅR ORDRETT: påstandene 16.11.2026,
+   ingressen og ordene rundt blokkene 03.12.2026 (R1c). Det som ikke står
+   som tekst her, leses av de forseglede filene: datoen, summen og
+   sannsynligheten per påstand, og Bitcoin-blokka av stempelet. Tallene I
    teksten (89 kommuner, 650 t, 0,005 prosentpoeng) er skrevet av fra
    filene, og tests/test_fasiten.py holder hvert av dem mot fila.
 
-   TO STEDER TEKSTEN ER DELT, begge fordi et avsnitt ikke skal være over
+   TRE STEDER TEKSTEN ER DELT, alle fordi et avsnitt ikke skal være over
    110 tegn (BRIEF, tekstreglene). Ordene er de samme:
-     - ingressens første setning er 112 tegn og står på to linjer, delt
+     - ingressens første setning er 153 tegn og står på to linjer, delt
        foran «og»
      - «Feil hvis» er 132 tegn og står som tre punkter
+     - noten under tabellen er to setninger på 112 tegn og står i to
+       avsnitt
+
+   ANDEL, IKKE BELØP står i ingressen fra R1c. Til da sto de to setningene
+   fra /kommune/ (andel-og-belop.html.j2) under statusen; ingressen sier
+   det samme, og de står ikke to ganger. /kommune/ har dem som før.
+
+   INGRESSEN STÅR OGSÅ ETTER AT FORDELINGEN ER KOMMET. «… før
+   Fiskeridirektoratet publiserer fordelingen. Når den kommer …» er skrevet
+   før fasiten; statuslinja under sier hva som gjelder nå. Den dagen
+   fasiten kvitteres, skal Heine ha en ny ingress.
 
    STATUS PER PÅSTAND er «Venter på fordelingen» til fasiten er kvittert
    (`fasit_havbruksfond.py --kvitter`). Da står utfallet her, påstand for
@@ -49,36 +66,35 @@
    en .ots. Stempelet, fingeravtrykket og Bitcoin-blokka står nå i
    «Kontroller selv» nederst på siden, og bare der. `hva` er lenketeksten. #}
 {% macro les(s, hva) %}
-  <ul class="handlinger fasit-filer" aria-label="Fila forseglet {{ s.dato|kortdato }}">
+  <ul class="handlinger fasit-filer" aria-label="Fila låst {{ s.dato|kortdato }}">
     <li><a class="handling" href="{{ s.fil }}">{{ hva }}</a></li>
   </ul>
 {% endmacro %}
 
 {% macro overskrift(s) -%}
-Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
+Låst <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
 {%- endmacro %}
 
 {% block innhold %}
 <div class="ark">
 {% if d.torrkjoring %}<p class="historikk-forklaring"><strong>{{ d.torrkjoring }}</strong></p>{% endif %}
-<h1>Havbruksfondet {{ d.aar }}: anslagene våre, forseglet før fordelingen</h1>
+<h1>Havbruksfondet {{ d.aar }}: anslagene våre, låst før fordelingen</h1>
 
-{# INGRESSEN. Første setning står på to linjer; se toppen av fila. #}
+{# INGRESSEN. Første setning står på to linjer; se toppen av fila. Året
+   leses av fila, resten er Heines ord. #}
 <div class="fasit-ingress">
-  <p>Vi regnet ut fordelingen fra Akvakulturregisteret</p>
-  <p>og forseglet anslagene før Fiskeridirektoratet publiserte den.</p>
-  <p>Når fordelingen kommer, står fasiten her, også der vi bommer.</p>
+  <p>Vi har regnet ut hvor stor del av havbruksfondet hver kommune og fylkeskommune får i {{ d.aar }},</p>
+  <p>og låst svaret før Fiskeridirektoratet publiserer fordelingen.</p>
+  <p>Når den kommer, viser vi her hvor nær vi var, også der vi bommer.</p>
+  <p>Vi anslår andelen, ikke beløpet. Beløpet avhenger av hva staten får inn.</p>
 </div>
 
-{# STATUS. Første setning følger arkivet, som på kommunesidene. De to
-   neste står uansett: påstandene gjelder andeler, ikke beløp. De er de
-   samme som på /kommune/, og står ett sted (andel-og-belop.html.j2). #}
+{# STATUS. Setningen følger arkivet, som på kommunesidene. #}
 <div class="fasit-status" id="status">
   <p>
     {%- if d.fasit %}Fiskeridirektoratet har publisert fordelingen for {{ d.fasit.aar }}.
     {%- elif d.status.publisert %}Fiskeridirektoratet har publisert fordelingen for {{ d.aar }}.
     {%- else %}Fordelingen for {{ d.aar }} er ikke publisert ennå.{% endif %}</p>
-  {% include "andel-og-belop.html.j2" %}
   {% if d.fasit %}
   <p><span class="herkomst">Fiskeridir. ·
     {% if d.fasit.url %}<a href="{{ d.fasit.url }}">{{ d.fasit.navn }}</a>{% else %}{{ d.fasit.navn }}{% endif %}
@@ -94,7 +110,7 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
 </div>
 
 {# ---------------------------------------------------------------- 1
-   DEN FØRSTE FORSEGLINGEN: én påstand om alle andelene. #}
+   DEN FØRSTE LÅSINGEN: én påstand om alle andelene. #}
 {% set s = d.forseglinger[0] %}
 {# BRED SKJERM (16b, 4): påstanden til venstre, knappen til fila til
    høyre fra 1100 px (`.fasit-rad`). Teksten er uendret. #}
@@ -111,10 +127,10 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
     <li>kommunene ikke er de samme 143,</li>
     <li>eller noen kommune får en ekstra del for ny kapasitet.</li>
   </ul>
-  {# AVGJORT: ordet og «vi sa», som i tabellen under (16b, 1f). Konfidensen
-     står da i utfallet og ikke foran det. #}
+  {# HAR FÅTT SVAR: ordet og «vi sa», som i tabellen under (16b, 1f).
+     Sannsynligheten står da i utfallet og ikke foran det. #}
   <p class="fasit-utfall">{% if d.p1.ord %}<span data-felt="utfall">{{ utfall(d.p1) }}</span>
-    {%- else %}Konfidens <span data-felt="konfidens">{{ d.p1.konfidens }}</span> ·
+    {%- else %}Sannsynlighet <span data-felt="konfidens">{{ d.p1.konfidens }}</span> ·
     <span data-felt="utfall">{{ d.p1.status }}</span>{% endif %}</p>
 </div>
 <div class="fasit-seglkolonne">
@@ -123,8 +139,9 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
 </section>
 
 {# ---------------------------------------------------------------- 2
-   DEN ANDRE FORSEGLINGEN: ni påstander, i rekkefølgen fila har dem.
-   `d.p2[n]` er påstand n + 1 i fila; konfidensen og statusen er dens. #}
+   DEN ANDRE LÅSINGEN: ni påstander, i rekkefølgen fila har dem.
+   `d.p2[n]` er påstand n + 1 i fila; sannsynligheten (filas `konfidens`)
+   og statusen er dens. #}
 {% set s = d.forseglinger[1] %}
 <section class="ark seksjon fasit-blokk fasit-rad" id="{{ s.anker }}" aria-labelledby="{{ s.anker }}-tittel">
 <div class="fasit-innhold">
@@ -136,7 +153,7 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
       <tr>
         <th scope="col" class="tall">Nr.</th>
         <th scope="col">Påstanden</th>
-        <th scope="col" class="tall">Konfidens</th>
+        <th scope="col" class="tall">Sannsynlighet</th>
         <th scope="col">Status</th>
       </tr>
     </thead>
@@ -198,9 +215,9 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
     </tbody>
   </table>
   </div>
-  <p class="tabellnote">Konfidensen er hvor sikre vi var da vi forseglet.
-    En påstand på 35&nbsp;% skal bomme oftere enn den treffer.</p>
-  <p>Ved uenighet gjelder den forseglede fila.</p>
+  <p class="tabellnote">Sannsynligheten er hvor sikre vi var da vi låste anslaget.</p>
+  <p class="tabellnote">En påstand på 35&nbsp;% skal bomme oftere enn den treffer.</p>
+  <p>Ved uenighet gjelder den låste fila.</p>
 </div>
 <div class="fasit-seglkolonne">
   {{ les(s, "Les påstandene") }}
@@ -209,8 +226,8 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
 
 {# ---------------------------------------------------------------- 3
    KONTROLLER SELV, lukket (R1c, 1b). De tre punktene gjelder den siste
-   forseglingen, med samme makro og tekst som /fasiten/ og typesidene.
-   Under dem står hver forsegling med tidspunktet, Bitcoin-blokka, hele
+   låsingen, med samme makro og tekst som /fasiten/ og typesidene.
+   Under dem står hver låsing med tidspunktet, Bitcoin-blokka, hele
    fingeravtrykket og de to nedlastingene; til 03.12.2026 sto de ved hver
    blokk over. MÅLT 10.11.2026 med Playwright: opentimestamps.org
    verifiserer begge filene med sin .ots, og viser disse blokkene. Blokka
@@ -221,7 +238,7 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
   <dl class="bevisliste fasit-forseglinger">
     {% for s in d.forseglinger %}
     <div>
-      <dt>Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
+      <dt>Låst <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
         {%- if s.blokk %} · Bitcoin-blokk {{ s.blokk }}{% endif %}</dt>
       <dd>Fingeravtrykk (sha256):
         <code class="tall-mono fasit-sum" data-felt="sha256">{{ s.sha256 }}</code></dd>
@@ -241,8 +258,8 @@ Forseglet <time datetime="{{ s.dato }}">{{ s.dato|kortdato }}</time>
               data-kopier="siterbar" hidden>Kopier</button>
     </div>
     <p class="siterbar" id="siterbar">Kystloggen ({{ d.aar }}).
-      <i>Havbruksfondet {{ d.aar }}: anslagene våre, forseglet før fordelingen.</i>
-      Forseglet {% for f in d.forseglinger %}{{ f.dato|kortdato }}{% if not loop.last %} og {% endif %}{% endfor %},
+      <i>Havbruksfondet {{ d.aar }}: anslagene våre, låst før fordelingen.</i>
+      Låst {% for f in d.forseglinger %}{{ f.dato|kortdato }}{% if not loop.last %} og {% endif %}{% endfor %},
       sha256 {% for f in d.forseglinger %}{{ f.sha256[:8] }}…{{ f.sha256[-4:] }}{% if not loop.last %} og {% endif %}{% endfor %}.
       {{ kanonisk }}</p>
   </div>

@@ -788,14 +788,21 @@ ANDEL_OG_BELOP = [
     "Beløpet avhenger av hva staten har fått inn, og det anslår vi ikke."]
 
 
+# PÅ SIDEN MED ANSLAGENE står det samme i ingressen, i Heines ord fra R1c
+# (03.12.2026). Til da inkluderte den malen over, og sa det to ganger da
+# ingressen kom.
+ANDEL_I_INGRESSEN = "Vi anslår andelen, ikke beløpet. Beløpet avhenger av hva staten får inn."
+
+
 def test_setningene_om_andel_og_belop_staar_ett_sted():
-    """De to sidene som viser dem, inkluderer samme mal, og ingen annen
-    mal har sin egen kopi av teksten."""
+    """/kommune/ inkluderer malen, og ingen annen mal har sin egen kopi av
+    teksten. Siden med anslagene sier det i ingressen, én gang."""
     maler = Path(nettsted.MALER)
     egen = (maler / "andel-og-belop.html.j2").read_text("utf-8")
     assert all(s in egen for s in ANDEL_OG_BELOP)
-    for navn in ("kommuner.html.j2", "fasit-havbruksfond.html.j2"):
-        assert '{% include "andel-og-belop.html.j2" %}' in (maler / navn).read_text("utf-8"), navn
+    assert '{% include "andel-og-belop.html.j2" %}' in (maler / "kommuner.html.j2").read_text("utf-8")
+    fondet = (maler / "fasit-havbruksfond.html.j2").read_text("utf-8")
+    assert "{% include" not in fondet and fondet.count(ANDEL_I_INGRESSEN) == 1
     andre = [m.name for m in maler.glob("*.j2") if m.name != "andel-og-belop.html.j2"
              and "Andelen sier hvor stor del" in m.read_text("utf-8")]
     assert andre == []
@@ -804,10 +811,9 @@ def test_setningene_om_andel_og_belop_staar_ett_sted():
 @trenger_bygg
 def test_oversikten_sier_at_andelen_ikke_er_et_belop():
     """/kommune/ er der andelen vises første gang. De to setningene står
-    over tabellen, etter linja om fordelingen, og er de samme som under
-    statusen på siden med de forseglede anslagene. De 143 kommunesidene
-    har dem ikke: de viser andelen for én kommune, med oversikten ett
-    klikk unna."""
+    over tabellen, etter linja om fordelingen. Siden med anslagene sier det
+    samme i ingressen (R1c). De 143 kommunesidene har dem ikke: de viser
+    andelen for én kommune, med oversikten ett klikk unna."""
     oversikt = (NETTSTED / "kommune" / "index.html").read_text("utf-8")
     avsnitt = [_avsnitt(p) for p in re.findall(r"<p\b[^>]*>.*?</p>", _main(oversikt), re.S)]
     her = [avsnitt.index(s) for s in ANDEL_OG_BELOP]
@@ -817,7 +823,8 @@ def test_oversikten_sier_at_andelen_ikke_er_et_belop():
     assert _main(oversikt).index(ANDEL_OG_BELOP[1]) < _main(oversikt).index('<table id="kommuner-andel"')
     assert all(len(s) <= 110 for s in ANDEL_OG_BELOP)
     fasit = (NETTSTED / "fasiten" / "havbruksfondet-2026" / "index.html").read_text("utf-8")
-    assert all(s in _avsnitt(_main(fasit)) for s in ANDEL_OG_BELOP)
+    assert ANDEL_I_INGRESSEN in _avsnitt(_main(fasit))
+    assert not any(s in _avsnitt(_main(fasit)) for s in ANDEL_OG_BELOP)
     med = [f.parent.name for f in (NETTSTED / "kommune").glob("*/index.html")
            if ANDEL_OG_BELOP[0] in f.read_text("utf-8")]
     assert med == []
