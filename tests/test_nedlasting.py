@@ -324,6 +324,10 @@ def _uke() -> dict:
                "felt": "kapasitet", "fra": "1 261", "til": "1 274",
                "kommune": "BØMLO", "po": "3", "po_navn": "Karmøy til Sotra"}
         rad.update(k)
+        # Fila leser `fra_fil` og `til_fil` (R1c): det samme som siden
+        # viser, utenom feltene i `visningsord.KODE_I_FILER`.
+        rad.setdefault("fra_fil", rad["fra"])
+        rad.setdefault("til_fil", rad["til"])
         return rad
     return {"slug": "2026-41", "vist": "uke 41, 2026",
             "merke": "Observert 5. oktober 2026", "antall_fil": 2,

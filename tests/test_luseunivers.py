@@ -43,7 +43,7 @@ def _lok(uke: dict) -> dict:
             "lus_til": uke["dato"], "lus_uten_tall": 1,
             "lus_mangler_tekst": "", "lusetall_snapshots": 1,
             "biolag": {}, "selskap": {}, "tillatelser": [],
-            "fisk_mot_lus": []}
+            "tillatelseskoder": [], "fisk_mot_lus": []}
 
 
 @pytest.mark.parametrize("laksefisk, land, slakt, innenfor", [

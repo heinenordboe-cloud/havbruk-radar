@@ -2915,6 +2915,8 @@ def _hendelse(rad: dict, felles: Felles, antall_felt: int = 1) -> dict:
             "etikett": "Borte fra registeret",
             "fra": f"{antall_felt} felt",
             "til": IKKE_I_REGISTERET,
+            "fra_fil": f"{antall_felt} felt",
+            "til_fil": IKKE_I_REGISTERET,
             "fra_felt": VERDI_MANGLER_FELT,
             "til_felt": VERDI_MANGLER_FELT,
             # EN BORTE-RAD HAR INGEN FORSKJELL Å VISE. Den er alt slått
@@ -3025,13 +3027,20 @@ def _hendelse(rad: dict, felles: Felles, antall_felt: int = 1) -> dict:
     raa_til = rad["new_value"] if rad["new_value"] is not None else ""
     if endring == "ny":
         fra, til = IKKE_I_REGISTERET, f"{antall_felt} felt registrert"
+        fra_fil, til_fil = fra, til
         fra_raa = til_raa = ""
     elif endring == "borte":
         fra, til = f"{antall_felt} felt", IKKE_I_REGISTERET
+        fra_fil, til_fil = fra, til
         fra_raa = til_raa = ""
     else:
         fra = visningsord.verdi(felt, raa_fra, kilde)
         til = visningsord.verdi(felt, raa_til, kilde)
+        # UKEFILENE BEHOLDER KILDENS KODE for feltene som fikk ord i R1c
+        # (03.12.2026). Se `visningsord.KODE_I_FILER`: siden viser
+        # «aksjeselskap», fila har «LimitedLiabilityCompany» som før.
+        fra_fil = visningsord.filverdi(felt, raa_fra, kilde)
+        til_fil = visningsord.filverdi(felt, raa_til, kilde)
         fra_raa, til_raa = str(raa_fra).strip().lower(), str(raa_til).strip().lower()
 
     return {
@@ -3059,6 +3068,10 @@ def _hendelse(rad: dict, felles: Felles, antall_felt: int = 1) -> dict:
                           else "Borte fra registeret")),
         "fra": fra,
         "til": til,
+        # DET SAMME FOR EN NEDLASTING. Likt `fra` og `til` for alle felt
+        # utenom dem i `visningsord.KODE_I_FILER`.
+        "fra_fil": fra_fil,
+        "til_fil": til_fil,
         # MERKINGEN PER VERDI, ikke per celle.
         #
         # «Endring»-cellen bærer en SAMMENSATT streng: «Eier:
@@ -4442,7 +4455,7 @@ def _eierrad(nr: str, d: dict, former: dict | None = None) -> dict:
             "eier_navn": EIER_PERSONFORM,
             "eier_felt": EIER_PERSONFORM_FELT,
             "eier_orgnr": "",
-            "type": d.get("tillatelse_type", ""),
+            **_tillatelsestype(d),
             "kapasitet": visningsord.maalt(d.get("kapasitet", ""),
                                            d.get("kapasitet_enhet", "")),
             # DATOEN I OSLO, ikke datodelen av UTC-stempelet. Se
@@ -4457,12 +4470,39 @@ def _eierrad(nr: str, d: dict, former: dict | None = None) -> dict:
         "eier_navn": d.get("eier_navn", ""),
         "eier_felt": "eier_navn",
         "eier_orgnr": d.get("eier_orgnr", ""),
-        "type": d.get("tillatelse_type", ""),
+        **_tillatelsestype(d),
         "kapasitet": visningsord.maalt(d.get("kapasitet", ""),
                                        d.get("kapasitet_enhet", "")),
         "tildelt_dato": visningsord.oslodato(d.get("tildelt_tid")),
         **_tildelt(d, former),
     }
+
+
+def _tillatelsestype(d: dict) -> dict:
+    """`type` er ordet siden viser, `type_kode` er registerets etikett.
+
+    R1c (03.12.2026): «KOMM-MATF» sto i kolonnen «Formål» på 9 074 rader
+    på lokalitetssidene og 1 127 på selskapssidene. Ordet er registerets
+    eget, se `visningsord.TILLATELSESTYPE`. Etiketten står bak et klikk
+    under tabellen, se `tillatelseskoder()`.
+    """
+    kode = (d.get("tillatelse_type") or "").strip()
+    return {"type": visningsord.verdi("tillatelse_type", kode),
+            "type_kode": kode}
+
+
+def tillatelseskoder(rader: list[dict]) -> list[dict]:
+    """Etikettene tabellen har ord for, i den rekkefølgen de står.
+
+    Én linje per etikett, ikke per rad: lista er et oppslag fra ordet til
+    registerets egen kode, for den som vil søke på koden i registeret.
+    """
+    ut: dict[str, dict] = {}
+    for r in rader:
+        par = visningsord.kode_og_ord("tillatelse_type", r.get("type_kode"))
+        if par and par[0] not in ut:
+            ut[par[0]] = {"kode": par[0], "ord": par[1]}
+    return list(ut.values())
 
 
 def _navn_eller_skjult(navn: str, felt: str, orgnr: str = "",
@@ -4526,6 +4566,7 @@ def _tillatelsesrader(mine_till: dict, uten_eier: list[str],
             "eier_felt": EIER_UKJENT_FELT,
             "eier_orgnr": "",
             "type": "",
+            "type_kode": "",
             "kapasitet": "",
             "tildelt_dato": "",
             "tildelt_navn": "",
@@ -6029,6 +6070,16 @@ def _biolagstripe(serie: list[dict], alle_uker: list[str]) -> dict | None:
     }
 
 
+def _status_vist(status: object) -> str:
+    """Biomasselagets status med leserens ord: «aktiv», ikke «AKTIV».
+
+    R1c (03.12.2026): tabellen over månedsrapportene viser ordet. Tabellen
+    bak «Hentet N ganger» er rapporten slik vi leste den, og der står
+    kildens verdi. Se `visningsord.LOKALITETSSTATUS`.
+    """
+    return visningsord.verdi("lokalitet_status", status)
+
+
 def _rapportmaaneder(ruter: list[dict]) -> list[dict]:
     """Én rad per MÅNEDSRAPPORT, eldst først — ikke én per uke vi hentet.
 
@@ -6051,11 +6102,13 @@ def _rapportmaaneder(ruter: list[dict]) -> list[dict]:
         if rad is None:
             rad = per[mnd] = {"dato": mnd, "har_fisk": r["har_fisk"],
                               "arter": r["arter"], "status": r["status"],
+                              "status_vist": _status_vist(r["status"]),
                               "sett": [], "for": []}
         elif r["har_fisk"] != rad["har_fisk"]:
             rad["for"].append(rad["har_fisk"])
             rad.update(har_fisk=r["har_fisk"], arter=r["arter"],
-                       status=r["status"])
+                       status=r["status"],
+                       status_vist=_status_vist(r["status"]))
         rad["sett"].append(r["dato"])
     return [per[m] for m in sorted(per)]
 
@@ -6619,6 +6672,7 @@ def bygg_lokalitet(loknr: str, felles: Felles | None = None) -> dict:
         # lokalitet der vi ikke vet hvem som eier tillatelsene skal si
         # det, ikke vise en tom tabell.
         "tillatelser": tillatelsesrader,
+        "tillatelseskoder": tillatelseskoder(tillatelsesrader),
         "tillatelser_oppgitt": len(oppgitt),
         "tillatelser_uten_eier": len(uten_eier),
         # TILLATELSER DER REGISTERET OPPGIR KAPASITET 0. «0 stykk» i en
@@ -8044,7 +8098,7 @@ def _ukens_rader(uke: dict) -> list[dict]:
              "kilde": h["kilde"], "entity_id": h["identitet"],
              "entity_name": (h["gjelder"]
                              if h["gjelder_felt"] == "entity_name" else ""),
-             "felt": h["felt"], "fra": h["fra"], "til": h["til"],
+             "felt": h["felt"], "fra": h["fra_fil"], "til": h["til_fil"],
              "kommune": h["kommune"], "prodomraade_kode": h["po"],
              "prodomraade_navn": h["po_navn"]}
             for h in uke["hendelser"]]
@@ -8210,7 +8264,7 @@ def _ukens_json(uke: dict) -> str:
              "entity_name": (h["gjelder"]
                              if h["gjelder_felt"] == "entity_name" else ""),
              "gjelder": h["gjelder"],
-             "felt": h["felt"], "fra": h["fra"], "til": h["til"],
+             "felt": h["felt"], "fra": h["fra_fil"], "til": h["til_fil"],
              "kommune": h["kommune"], "prodomraade_kode": h["po"],
              "prodomraade_navn": h["po_navn"]}
             for h in uke["hendelser"]],
@@ -12842,6 +12896,8 @@ def bygg_selskap(orgnr: str, felles: Felles) -> dict:
         "tillatelser": [dict(r, siden=siden_per_till.get(r["nr"], ""))
                         for r in _tillatelsesrader(mine, [],
                                                    felles.former)],
+        "tillatelseskoder": tillatelseskoder(
+            _tillatelsesrader(mine, [], felles.former)),
         "tillatelser_antall": len(tillatelser),
         "lokaliteter": lokalitetsrader,
         "lokaliteter_antall": len(lokaliteter),

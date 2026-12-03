@@ -604,7 +604,10 @@
             {%- if m.for %} <span class="dempet">(før: {% for v in m.for %}<span data-felt="har_fisk">{{ v }}</span>{% if not loop.last %}, {% endif %}{% endfor %})</span>{% endif %}
             {%- if m.har_fisk and x.fisk_herkomst %} {{ herkomst(x.fisk_herkomst) }}{% endif %}</td>
           <td data-felt="{{ feltmerke(m.arter, 'arter_tilstede') }}">{{ m.arter or VERDI_MANGLER }}</td>
-          <td data-felt="{{ feltmerke(m.status, 'lokalitet_status') }}">{{ m.status or VERDI_MANGLER }}</td>
+          {#- ORDET, ikke kildens versaler (R1c): «aktiv». Tabellen bak
+              «Hentet N ganger» under er rapporten slik vi leste den, og
+              har kildens verdi. Se `visningsord.LOKALITETSSTATUS`. #}
+          <td data-felt="{{ feltmerke(m.status, 'lokalitet_status') }}">{{ m.status_vist or VERDI_MANGLER }}</td>
           {% if med_bw %}
           {#- BARENTSWATCHS PÅSTAND OM SAMME UKE, med sin egen dato og sitt
               eget nivå. «Uenige» bare når `paastand.konflikt()` sier det:
@@ -1123,6 +1126,7 @@
       </tbody>
     </table>
     </div>
+    {% with koder = lok.tillatelseskoder, h = pt.herkomst %}{% include "tillatelseskoder.html.j2" %}{% endwith %}
     {% else %}
     {#- INGEN TILLATELSER, sagt kort og datert. Til 20.10.2026 sto en tom
         tabell med bare kolonneoverskrifter her (10560, 21335). Ankeret

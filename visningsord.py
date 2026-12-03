@@ -113,6 +113,95 @@ PLASSERING = {
 
 KLARERING = {"PERMANENT": "permanent", "TEMPORARY": "midlertidig"}
 
+# FORMÅLET MED TILLATELSEN (`tillatelse_formal`, R1c 03.12.2026).
+# Registeret skriver formålet i versaler; ordet er norsk fra før, og her
+# står det med små bokstaver. De ti verdiene er registerets egen kodeliste,
+# GET /api/v1/license-types/intentions, hentet 03.12.2026.
+FORMAAL = {
+    "KOMMERSIELL": "kommersiell",
+    "SLAKTEMERD": "slaktemerd",
+    "FORSKNING": "forskning",
+    "UTVIKLING": "utvikling",
+    "UNDERVISNING": "undervisning",
+    "VISNING": "visning",
+    "FISKEPARK": "fiskepark",
+    "MANNTALL": "manntall",
+    "FANGSTBASERT": "fangstbasert",
+    "KULTIVERING": "kultivering",
+}
+
+# TILLATELSESTYPEN (`tillatelse_type`, R1c 03.12.2026). Verdien er
+# registerets ETIKETT: «Etikett som f.eks. KOMM-MATF.» (Akvakultur-
+# registerets OpenAPI 1.0.0, `LicenseTypeOverview.tag`, hentet 03.12.2026).
+# Den er en forkortelse av to felt registeret oppgir i klartekst på samme
+# tillatelse: formålet (`intentionValue`) og produksjonsstadiet
+# (`productionStageValue`). Ordene her er de to verdiene, i etikettens
+# rekkefølge og med små bokstaver. Ingenting er tolket.
+#
+# MÅLT 03.12.2026 i arkivet av `eierskap` fra 30.11.2026 (2 953
+# tillatelser): 19 etiketter, og hver har nøyaktig ett par av formål og
+# produksjonsstadium. `MANN-MATF` står ikke der; den er målt i arkivet fra
+# 21.09.2026 (én tillatelse, MANNTALL og Matfisk).
+# `test_raakoder.test_hver_etikett_i_nyeste_arkiv_har_registerets_ord`
+# holder tabellen mot nyeste arkiv.
+TILLATELSESTYPE = {
+    "KOMM-MATF": "kommersiell, matfisk",
+    "KOMM-SETT": "kommersiell, settefisk",
+    "KOMM-STAM": "kommersiell, stamfisk",
+    "KOMM-STAMD": "kommersiell, stamdyr",
+    "KOMM-ALTKO": "kommersiell, alger til konsum",
+    "KOMM-ALTFA": "kommersiell, alger tidlig fase",
+    "KOMM-AKKON": "kommersiell, akvakulturdyr til konsum",
+    "KOMM-AKLIV": "kommersiell, akvakulturdyr i tidlige livsstadier",
+    "KOMM-AKRAS": "kommersiell, akvakulturdyr til råstoff",
+    "KOMM-HAVB": "kommersiell, havbeite",
+    "SLAK-MATF": "slaktemerd, matfisk",
+    "FORS-MATF": "forskning, matfisk",
+    "FORS-STAM": "forskning, stamfisk",
+    "UTV-MATF": "utvikling, matfisk",
+    "UNDE-MATF": "undervisning, matfisk",
+    "UNDE-SETT": "undervisning, settefisk",
+    "VISN-MATF": "visning, matfisk",
+    "FISK-MATF": "fiskepark, matfisk",
+    "FA-MATF": "fangstbasert, matfisk",
+    "MANN-MATF": "manntall, matfisk",
+}
+
+# EIERTYPEN (`eier_type` og `mottaker_type`, R1c 03.12.2026). Verdien er
+# registerets `typeValue`, et engelsk kodeord. Registeret oppgir det norske
+# navnet i `typeName` på samme enhet, og ordene her er de navnene med små
+# bokstaver.
+#
+# MÅLT 03.12.2026 med GET /api/v1/entities?entity-nr=<orgnr>, én eller to
+# enheter av hver type i arkivet fra 30.11.2026: Aksjeselskap (463 enheter
+# i arkivet), Organisasjonsledd (8), Stiftelse (4), Allmennaksjeselskap (2),
+# Kommune (1), Forening (1) og Samvirkeforetak (1). `typeName` arkiveres
+# ikke, så tabellen kan ikke holdes mot arkivet av en prøve.
+#
+# PERSONTYPENE STÅR IKKE HER. En eier som er en person hentes ikke og
+# vises ikke (regel 3, `sources.eierskap.er_person`). En type som ikke er
+# målt, vises ordrett og telles.
+EIERTYPE = {
+    "LimitedLiabilityCompany": "aksjeselskap",
+    "PublicLimitedCompany": "allmennaksjeselskap",
+    "OrganizationalSection": "organisasjonsledd",
+    "Foundation": "stiftelse",
+    "Association": "forening",
+    "Municipality": "kommune",
+    "CoopCompany": "samvirkeforetak",
+}
+
+# LOKALITETENS STATUS I BIOMASSELAGET (`lokalitet_status`, R1c 03.12.2026).
+# Kildens felt er `status_lokalitet`, og laget har INGEN kodeliste for det:
+# metadataene for lag 0 (gis.fiskeridir.no, Yggdrasil/Biomasse, hentet
+# 03.12.2026) oppgir bare aliaset «status lokalitet» og typen streng. Hva
+# ordet dekker, sier kilden altså ikke.
+#
+# MÅLT 03.12.2026: «AKTIV» er eneste verdi i alle 13 snapshots (14 539
+# rader). Ordet er norsk fra før og står her med små bokstaver; en annen
+# verdi vises ordrett og telles.
+LOKALITETSSTATUS = {"AKTIV": "aktiv"}
+
 # `versjon_status` — hva registeret sier om SELVE OPPFØRINGEN, ikke om
 # anlegget. MÅLT 22.09.2026: alle 1 782 lokaliteter har `APPROVED`.
 #
@@ -226,7 +315,26 @@ KODET: dict[str, dict[str, str]] = {
     "ansatte_er_registrert": JANEI,
     "registrert_i_foretaksregisteret": JANEI,
     "registrert_i_mvaregisteret": JANEI,
+    "tillatelse_type": TILLATELSESTYPE,
+    "tillatelse_formal": FORMAAL,
+    "eier_type": EIERTYPE,
+    "mottaker_type": EIERTYPE,
+    "lokalitet_status": LOKALITETSSTATUS,
 }
+
+# FELTENE DER FILENE BÆRER KILDENS KODE (R1c, 03.12.2026).
+#
+# Ukefilene (CSV, JSON, regneark og datapakke) har siden 16.09.2026 hatt
+# verdiene slik siden viser dem: «tonn» og «laks». Det endres ikke, for en
+# kolonne som skifter innhold er et brudd for den som leser fila med et
+# skript. For feltene som fikk ord i R1c gjelder det samme hensynet motsatt
+# vei: filene har alltid hatt registerets kode i dem, og beholder den.
+# Siden viser ordet, og koden står ett klikk unna.
+#
+# `filverdi()` er døra, og `nettsted._hendelse()` er den eneste som bruker
+# den. Et nytt kodet felt skal stå her hvis filene allerede bærer koden.
+KODE_I_FILER = frozenset({"tillatelse_type", "tillatelse_formal",
+                          "eier_type", "mottaker_type", "lokalitet_status"})
 
 # FELTENE DER VERDIEN ER EN LISTE, med skilletegnet kilden bruker.
 #
@@ -550,6 +658,31 @@ def verdi(navn: str, raa: object, kilde: str = "") -> str:
         return tall(tekst)
 
     return _kode(navn, tekst)
+
+
+def filverdi(navn: str, raa: object, kilde: str = "") -> str:
+    """Verdien slik en NEDLASTING bærer den. Se `KODE_I_FILER`.
+
+    Kildens kode for feltene som står der, ellers det samme som `verdi()`.
+    Teller ikke en ukjent kode: fila viser koden uansett.
+    """
+    if navn in KODE_I_FILER:
+        return "" if raa is None else str(raa).strip()
+    return verdi(navn, raa, kilde)
+
+
+def kode_og_ord(navn: str, raa: object) -> tuple[str, str] | None:
+    """(kildens kode, ordet siden viser) når de to er ULIKE, ellers `None`.
+
+    Til lista «Registerets koder» bak et klikk under en tabell som viser
+    ordet. En kode uten ord, eller et felt som ikke er kodet, gir `None`:
+    da står koden alt i tabellen, og det er ingenting å slå opp.
+    """
+    kode = "" if raa is None else str(raa).strip()
+    ord_ = (KODET.get(navn) or {}).get(kode)
+    if not kode or ord_ is None or ord_ == kode:
+        return None
+    return kode, ord_
 
 
 def listeledd(navn: str, raa: object) -> list[str]:

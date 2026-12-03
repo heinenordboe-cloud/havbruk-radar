@@ -273,11 +273,16 @@ def _side(_maaler=None, **overstyr) -> str:
         "tillatelser": [{
             "nr": "T-D-0009", "eier_navn": "SALMAR OPPDRETT AS",
             "eier_felt": "eier_navn",
-            "eier_orgnr": "928957489", "type": "KOMM-MATF",
+            "eier_orgnr": "928957489",
+            # Ordet tabellen viser, og registerets etikett i lista under
+            # (R1c, 03.12.2026). Se `nettsted._tillatelsestype()`.
+            "type": "kommersiell, matfisk", "type_kode": "KOMM-MATF",
             "kapasitet": "1022.0", "kapasitet_enhet": "TN",
             "tildelt_dato": "2004-09-29", "tildelt_navn": "SALMAR NORD AS",
             "tildelt_orgnr": "928957489",
         }],
+        "tillatelseskoder": [{"kode": "KOMM-MATF",
+                              "ord": "kommersiell, matfisk"}],
         # Standarden er ENIGE kilder: alle tillatelser akvakultur oppgir
         # er gjort rede for i eierskap. Testene under overstyrer.
         "tillatelser_oppgitt": 1,
@@ -1845,6 +1850,8 @@ def _selskap(**overstyr) -> str:
                           "kapasitet": "780.0", "kapasitet_enhet": "TN",
                           "tildelt_tid": "2004-09-29T00:00:00Z",
                           "tildelt_navn": "TESTLAKS AS"}}, []),
+        "tillatelseskoder": [{"kode": "KOMM-MATF",
+                              "ord": "kommersiell, matfisk"}],
         "tillatelser_antall": 1,
         "lokaliteter": [{"loknr": "10001", "navn": "Testholmen",
                          "original": "TESTHOLMEN",
@@ -4400,7 +4407,9 @@ def test_eier_som_er_personform_faar_ikke_navnet_sitt_skrevet():
     # Tillatelsen forsvinner IKKE. En utelatt rad ville vist 9 av 10
     # tillatelser uten å si det.
     assert rad["nr"] == "H-FJ-0018"
-    assert rad["type"] == "KOMM-MATF"
+    # Ordet siden viser, og registerets etikett ved siden av (R1c).
+    assert rad["type"] == "kommersiell, matfisk"
+    assert rad["type_kode"] == "KOMM-MATF"
 
 
 def test_vanlig_eier_er_uberoert():

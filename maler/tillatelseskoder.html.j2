@@ -1,0 +1,28 @@
+{# REGISTERETS KODER, bak et klikk (R1c, 03.12.2026). Tabellen over viser
+   formålet med registerets ord («kommersiell, matfisk»). Etiketten
+   registeret selv bruker (KOMM-MATF) står her, for den som vil søke på
+   den der. Til 03.12.2026 sto etiketten i tabellen.
+
+   `koder` er `nettsted.tillatelseskoder()`: én linje per etikett tabellen
+   har ord for. Ordene og målingen står i `visningsord.TILLATELSESTYPE`.
+   Uten en eneste slik etikett skrives ingenting.
+
+   `h` er herkomsten tabellen over er merket med, der siden har en
+   (lokalitetssiden). Etiketten er en verdi fra kilden, og porten krever
+   kilde og dato på den som på cellene i tabellen
+   (`publiseringsvakt.paastandsfunn`). Kilden og datoen vises i tabellens
+   tittel, i samme seksjon. #}
+{% from "paastand.html.j2" import merke %}
+{% if koder %}
+<details class="tallboks kodeliste"{% if h %}{{ merke(h) }}{% endif %}>
+  <summary>Registerets koder for formålet</summary>
+  <dl class="bevisliste">
+    {% for k in koder %}
+    <div>
+      <dt>{{ k.ord[:1]|upper }}{{ k.ord[1:] }}</dt>
+      <dd><code data-felt="tillatelse_type">{{ k.kode }}</code></dd>
+    </div>
+    {% endfor %}
+  </dl>
+</details>
+{% endif %}

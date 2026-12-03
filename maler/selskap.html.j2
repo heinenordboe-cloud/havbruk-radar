@@ -345,6 +345,7 @@
     </div>
     <p class="tabellnote">«Tildelt» er da tillatelsen ble gitt første gang, ikke nødvendigvis til
       dette selskapet.</p>
+    {% with koder = sel.tillatelseskoder, h = none %}{% include "tillatelseskoder.html.j2" %}{% endwith %}
     {% if lang %}</details>{% endif %}
   </section>
 </div>
