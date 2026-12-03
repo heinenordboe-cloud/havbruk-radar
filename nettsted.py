@@ -12204,6 +12204,7 @@ def _herofoto(felles: Felles) -> dict:
 # RETT UNDER HEROEN, over bretten på 1440x900 (16b, 2b): havbruksfondet,
 # brakkleggingen og én endring denne uka, med navn. Teksten er Heines
 # (TEKSTEN i 16b, 23.11.2026); tallene, datoene og navnene leses av data.
+# Endringen velges etter tonn som er berørt fra R1c, se `ukas_endring()`.
 #
 # INGEN ANSLAGSTALL PÅ FORSIDEN (regelen fra 10.11.2026): flatene sier
 # hva som er låst, når svaret kommer og hvor mange uker som har fått
@@ -12236,78 +12237,218 @@ def _ledd(tekst: str, url: str = "", felt: str = "", kode: bool = False) -> dict
     return {"tekst": tekst, "url": url, "felt": felt, "kode": kode}
 
 
+def _navngitt_eier(nr: str, felles: Felles) -> tuple[str, str] | None:
+    """Navnet og selskapssiden til den som eier tillatelsen nå. None når
+    tillatelsen står uten organisasjonsnummer, eller når kilden
+    klassifiserer eieren som person (`personeier()`, samme regel som
+    selskapssidene)."""
+    t = felles.eierskap.get(nr) or {}
+    orgnr = str(t.get("eier_orgnr") or "")
+    if not orgnr or personeier(orgnr, felles):
+        return None
+    return visningsord.selskapsnavn(t.get("eier_navn")), f"/selskap/{orgnr}/"
+
+
+def _kapasitet_i_tonn(nr: str, kilde: dict) -> float:
+    """Kapasiteten på en tillatelse eller en lokalitet når den måles i
+    tonn, ellers 0. Stykk og dekar er ikke tonn."""
+    t = kilde.get(nr) or {}
+    return (_tall_av(t.get("kapasitet")) or 0.0) if t.get("kapasitet_enhet") == "TN" else 0.0
+
+
+# DE FIRE FELTENE ET EIERSKIFTE SKRIVES SOM i changeloggen: én rad per felt
+# som endret seg, per tillatelse.
+EIERFELT = ("eier_orgnr", "eier_navn", "eier_type", "organisasjonsform")
+
+
+def eierskifter(alle: list[dict], felles: Felles) -> list[dict]:
+    """Ukas eierskifter, SAMLET: tillatelsene som gikk fra samme eier til
+    samme eier er ett skifte (R1c, 03.12.2026). Størst først, etter summen
+    av kapasiteten i tonn.
+
+        {"fra": orgnr, "til": orgnr, "numre": [tillatelsene],
+         "tonn": summen, "ledd": setningen, eller None}
+
+    Setningen er en liste ledd (`_ledd()`): «10 tillatelser i Lurøy og
+    Meløy gikk fra Nova Sea AS til Mowi ASA.» Kommunene er de
+    tillatelsenes lokaliteter ligger i, så langt avsnittsgrensa rekker:
+    hver ved navn, ellers hvor mange, ellers ingen.
+
+    `alle` er ukas rader, også de tekniske: et felt som ble klassifisert
+    teknisk, skal ikke bli borte for personregelen. Skiftene selv er de
+    vesentlige radene om organisasjonsnummeret.
+
+    ## Personregelen gjelder begge navnene
+
+    Et navn som kan være en person, står aldri i setningen. Den NYE eieren
+    prøves som ellers (`_navngitt_eier()`). Den FORRIGE står ikke i
+    snapshotet lenger, og prøves på det ukas rader sier om den før
+    skiftet: eiertypen og organisasjonsformen (`fra_fil`, kildens kode),
+    og navnet. Er én av de to en person, er `ledd` None, og skiftet står
+    ikke med navn noe sted. Sier radene ikke hvilken type den forrige
+    var, står skiftet uten navnet dens, som i 16b: «… fikk ny eier: …».
+
+    Den forrige eieren har lenke bare når den fortsatt har en
+    selskapsside: Nova Sea AS sto uten tillatelser 30.11.2026.
+    """
+    from sources.eierskap import er_person
+
+    # RADENE FOR DE FIRE FELTENE, per tillatelse. Organisasjonsnummeret
+    # sier hvem; navnet, typen og formen står i hver sin rad ved siden av.
+    # Et felt som ble oppgitt for første gang, er også en rad om feltet.
+    felt: dict[str, dict[str, dict]] = defaultdict(dict)
+    for h in alle:
+        if (h["kildefelt"] in EIERFELT
+                and h["type"] in ("eierskap", diff.FELT_NY, diff.FELT_BORTE)):
+            felt[h["entity_id"]][h["kildefelt"]] = h
+
+    def kommuner(numre: list[str]) -> list[str]:
+        navn = {visningsord.kommunenavn((felles.akva.get(lok) or {}).get("kommune"))
+                for nr in numre
+                for lok in _liste((felles.eierskap.get(nr) or {}).get("lokaliteter"))}
+        return visningsord.alfabetisk(navn - {""})
+
+    def setning(fra_nr: str, til_nr: str, numre: list[str]) -> list[dict] | None:
+        fra_navn, type_kjent = set(), True
+        for nr in numre:
+            t = felles.eierskap.get(nr) or {}
+            # SNAPSHOTET OG UKAS RAD MÅ SI DET SAMME om hvem som eier nå,
+            # og den eieren må kunne stå med navn.
+            if str(t.get("eier_orgnr") or "") != til_nr or not _navngitt_eier(nr, felles):
+                return None
+            # DEN FORRIGE EIEREN, slik raden sier den var. Endret typen
+            # eller formen seg ikke, har uka ingen rad om den, og den er
+            # som nå.
+            for f in ("eier_type", "organisasjonsform"):
+                foer = felt[nr][f]["fra_fil"] if f in felt[nr] else t.get(f)
+                if er_person(foer):
+                    return None
+                if f == "eier_type" and not str(foer or "").strip():
+                    type_kjent = False
+            if "eier_navn" in felt[nr]:
+                fra_navn.add(felt[nr]["eier_navn"]["fra"])
+        navn = fra_navn.pop() if fra_nr and type_kjent and len(fra_navn) == 1 else ""
+        if navn == VERDI_MANGLER:
+            navn = ""
+        if (fra_nr and personeier(fra_nr, felles)) or (navn and personformnavn(navn)):
+            return None
+        hode = ([_ledd("Tillatelse "), _ledd(numre[0], kode=True)] if len(numre) == 1
+                else [_ledd(visningsord.antall(len(numre), "tillatelse", "tillatelser"))])
+        ny = _navngitt_eier(numre[0], felles)
+        if navn:
+            # LENKE BARE TIL EN SIDE SOM FINNES.
+            url = f"/selskap/{fra_nr}/" if fra_nr in felles.tillatelser_per_eier else ""
+            hale = [_ledd(" gikk fra "), _ledd(navn, url, "eier_navn"), _ledd(" til "),
+                    _ledd(ny[0], ny[1], "eier_navn"), _ledd(".")]
+        else:
+            hale = [_ledd(" fikk ny eier: "), _ledd(ny[0], ny[1], "eier_navn"), _ledd(".")]
+        steder = kommuner(numre)
+        varianter = ([f" i {visningsord.liste(steder)}"] if steder else []) + (
+            [f" i {len(steder)} kommuner"] if len(steder) > 1 else []) + [""]
+        for sted in varianter:
+            ut = hode + ([_ledd(sted)] if sted else []) + hale
+            if len("".join(x["tekst"] for x in ut)) <= publiseringsvakt.AVSNITTSGRENSE:
+                break
+        return ut
+
+    grupper: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for h in sorted(alle, key=lambda h: h["entity_id"]):
+        if (h["type"] == "eierskap" and h["kildefelt"] == "eier_orgnr"
+                and h.get("klasse", vesentlighet.VESENTLIG) == vesentlighet.VESENTLIG):
+            par = tuple(re.sub(r"\D", "", str(h[k] or "")) for k in ("fra", "til"))
+            if h["entity_id"] not in grupper[par]:
+                grupper[par].append(h["entity_id"])
+    skifter = [{"fra": fra_nr, "til": til_nr, "numre": numre,
+                "tonn": sum(_kapasitet_i_tonn(nr, felles.eierskap) for nr in numre),
+                "ledd": setning(fra_nr, til_nr, numre)}
+               for (fra_nr, til_nr), numre in grupper.items()]
+    return sorted(skifter, key=lambda s: (-s["tonn"], s["fra"], s["til"]))
+
+
 def ukas_endring(uke: dict | None, felles: Felles) -> list[dict] | None:
-    """ÉN endring med navn fra ukas vesentlige rader, valgt etter en regel:
-    størst kapasitetsendring i tonn, ellers et eierskifte, ellers en ny
-    lokalitet (16b, 2b). None når uka ikke har noen av dem; da står
+    """ÉN endring med navn fra ukas vesentlige rader, valgt etter TONN SOM
+    ER BERØRT (R1c, 03.12.2026):
+
+      kapasitetsendring   endringen i tonn, på en tillatelse eller en
+                          lokalitet
+      eierskifte          summen av kapasiteten i tonn på tillatelsene
+                          som gikk fra samme eier til samme eier i uka
+                          (`eierskifter()`)
+
+    Den med flest tonn står. Uten noen av dem står en ny lokalitet, den
+    med størst kapasitet. None når uka ikke har noe av dette; da står
     flata ikke, og ingen «ingen …»-linje står i stedet.
 
-    Et navn som kan være en person, står aldri her: en tillatelse med en
-    eier kilden klassifiserer som person, hoppes over (`personeier()`,
-    samme regel som selskapssidene).
+    TIL R1c sto kapasitetsendringen alltid foran eierskiftet (16b, 2b),
+    og eierskiftet var én tillatelse. MÅLT uke 49: forsiden viste
+    Akvafuture AS og 49 tonn den uka ti tillatelser gikk fra Nova Sea AS
+    til Mowi ASA, 2 570 tonn på de fire av dem som måles i tonn.
 
-    Setningen er en liste ledd (`_ledd()`): tekst, et navn med lenke og
-    feltmerke, eller en kode som ikke skal brytes. NAVNET ER FELTMERKET
+    ## Et tall i stykk er ikke tonn
+
+    Byttet tillatelsen eller lokaliteten ENHET samme uke, er tallet før
+    ikke i tonn, og endringen i tonn finnes ikke. MÅLT 03.12.2026 gjelder
+    det 5 av 64 kapasitetsrader i de 15 ukene, alle fra stykk til tonn:
+    uke 45 sto med «gikk ned fra 2 500 000 til 900 tonn». De er ikke
+    kandidater.
+
+    Et navn som kan være en person, står aldri her: en tillatelse med en
+    eier kilden klassifiserer som person, hoppes over (`personeier()`).
+
+    Setningen er en liste ledd (`_ledd()`): tekst, et navn med feltmerke
+    og lenke, eller en kode som ikke skal brytes. NAVNET ER FELTMERKET
     (`data-felt`), så porten holder det mot registrene som andre navn.
     """
     if not uke:
         return None
     rader = uke.get("ledet", [])
+    # ALLE UKAS RADER, også de tekniske: enhetsbyttene og eierfeltene
+    # leses herfra.
+    alle = uke.get("hendelser", rader)
+    byttet_enhet = {(h.get("kilde"), h["entity_id"]) for h in alle
+                    if h["kildefelt"] == "kapasitet_enhet"}
 
-    def tonn(slag: str, eid: str) -> bool:
-        kilde = felles.eierskap if slag == "tillatelse" else felles.akva
-        return (kilde.get(eid) or {}).get("kapasitet_enhet") == "TN"
+    def kapasitetssetning(h: dict, fra: float, til: float) -> list[dict] | None:
+        retning = "økte" if til > fra else "gikk ned"
+        if h["type"] == "tillatelse":
+            hvem = _navngitt_eier(h["entity_id"], felles)
+            if not hvem:
+                return None
+            return [_ledd(hvem[0], hvem[1], "eier_navn"),
+                    _ledd(": kapasiteten på tillatelse "), _ledd(h["entity_id"], kode=True),
+                    _ledd(f" {retning} fra {h['fra']} til {h['til']} tonn.")]
+        lok = felles.akva.get(h["entity_id"]) or {}
+        kommune = visningsord.kommunenavn(lok.get("kommune"))
+        return [_ledd(h["gjelder"], h["gjelder_url"], "lokalitet_navn"),
+                _ledd((f" i {kommune}: " if kommune else ": ")
+                      + f"kapasiteten {retning} fra {h['fra']} til {h['til']} tonn.")]
 
-    def eier(nr: str) -> tuple[str, str] | None:
-        t = felles.eierskap.get(nr) or {}
-        orgnr = str(t.get("eier_orgnr") or "")
-        if not orgnr or personeier(orgnr, felles):
-            return None
-        return visningsord.selskapsnavn(t.get("eier_navn")), f"/selskap/{orgnr}/"
-
-    def kapasitet(nr: str, kilde: dict) -> float:
-        t = kilde.get(nr) or {}
-        return (_tall_av(t.get("kapasitet")) or 0.0) if t.get("kapasitet_enhet") == "TN" else 0.0
-
-    # 1. STØRST KAPASITETSENDRING I TONN, på en tillatelse eller en lokalitet.
+    # KANDIDATENE: (tonn, slag, nøkkel, setning). Slaget og nøkkelen skiller
+    # bare like tall, så valget er det samme fra bygg til bygg.
     kandidater = []
     for h in rader:
         if h["kildefelt"] != "kapasitet" or h["type"] not in ("tillatelse", "lokalitet"):
             continue
         fra, til = _tall_av(h["fra"]), _tall_av(h["til"])
-        if fra is None or til is None or fra == til or not tonn(h["type"], h["entity_id"]):
+        kilde = felles.eierskap if h["type"] == "tillatelse" else felles.akva
+        if (fra is None or til is None or fra == til
+                or (kilde.get(h["entity_id"]) or {}).get("kapasitet_enhet") != "TN"
+                or (h.get("kilde"), h["entity_id"]) in byttet_enhet):
             continue
-        kandidater.append((-abs(til - fra), h["entity_id"], h, fra, til))
-    for _, eid, h, fra, til in sorted(kandidater, key=lambda k: k[:2]):
-        retning = "økte" if til > fra else "gikk ned"
-        endring = f"kapasiteten {retning} fra {h['fra']} til {h['til']} tonn."
-        if h["type"] == "tillatelse":
-            hvem = eier(eid)
-            if hvem:
-                return [_ledd(hvem[0], hvem[1], "eier_navn"),
-                        _ledd(": kapasiteten på tillatelse "), _ledd(eid, kode=True),
-                        _ledd(f" {retning} fra {h['fra']} til {h['til']} tonn.")]
-        else:
-            lok = felles.akva.get(eid) or {}
-            kommune = visningsord.kommunenavn(lok.get("kommune"))
-            return [_ledd(h["gjelder"], h["gjelder_url"], "lokalitet_navn"),
-                    _ledd((f" i {kommune}: " if kommune else ": ") + endring)]
+        kandidater.append((-abs(til - fra), 0, h["entity_id"],
+                           lambda h=h, fra=fra, til=til: kapasitetssetning(h, fra, til)))
+    for s in eierskifter(alle, felles):
+        kandidater.append((-s["tonn"], 1, f"{s['fra']}>{s['til']}", lambda s=s: s["ledd"]))
+    for *_, setning in sorted(kandidater, key=lambda k: k[:3]):
+        if ut := setning():
+            return ut
 
-    # 2. ET EIERSKIFTE, på tillatelsen med størst kapasitet i tonn.
-    skifter = sorted({h["entity_id"] for h in rader
-                      if h["type"] == "eierskap" and h["kildefelt"] == "eier_orgnr"},
-                     key=lambda nr: (-kapasitet(nr, felles.eierskap), nr))
-    for nr in skifter:
-        hvem = eier(nr)
-        if hvem:
-            return [_ledd("Tillatelse "), _ledd(nr, kode=True), _ledd(" fikk ny eier: "),
-                    _ledd(hvem[0], hvem[1], "eier_navn"), _ledd(".")]
-
-    # 3. EN NY LOKALITET, den med størst kapasitet i tonn.
+    # ELLERS EN NY LOKALITET, den med størst kapasitet i tonn.
     nye = sorted({h["entity_id"]: h for h in rader
                   if h["type"] == "ny" and h.get("kilde") == "akvakultur"
                   and h["entity_id"] in felles.akva}.values(),
-                 key=lambda h: (-kapasitet(h["entity_id"], felles.akva), h["gjelder"]))
+                 key=lambda h: (-_kapasitet_i_tonn(h["entity_id"], felles.akva),
+                                h["gjelder"]))
     for h in nye:
         kommune = visningsord.kommunenavn(
             (felles.akva.get(h["entity_id"]) or {}).get("kommune"))

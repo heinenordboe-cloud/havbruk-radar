@@ -301,6 +301,16 @@ def test_dato_uten_verdi_blir_tom_og_ikke_1_januar():
     assert visningsord.dato("ikke en dato") == "ikke en dato"
 
 
+def test_alfabetisk_er_norsk_orden():
+    """Forsidens setning om ukas eierskifte nevner kommunene alfabetisk
+    (R1c, 03.12.2026). Æ, ø og å står etter z, i den rekkefølgen; etter
+    kodepunkt kommer å foran æ."""
+    assert visningsord.alfabetisk({"Meløy", "Lurøy"}) == ["Lurøy", "Meløy"]
+    assert visningsord.alfabetisk(["Åfjord", "Ørland", "Ærøy", "Zebra", "alta"]) == [
+        "alta", "Zebra", "Ærøy", "Ørland", "Åfjord"]
+    assert sorted(["Åfjord", "Ørland", "Ærøy"]) == ["Åfjord", "Ærøy", "Ørland"]
+
+
 def test_dag_og_maaned_uten_aar():
     """Forsidens flater fra R1c (03.12.2026): «Låst 12. oktober og 9.
     november», «Første svar kommer 28. desember». Året står i setningen

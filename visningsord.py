@@ -1296,6 +1296,18 @@ def liste(ord_: list[str], bindeord: str = "og") -> str:
     return ", ".join(rene[:-1]) + f" {bindeord} " + rene[-1]
 
 
+# NORSK ALFABETISK ORDEN: æ, ø og å står etter z, i den rekkefølgen. Python
+# sorterer etter kodepunkt, og da kommer å foran æ: «Åfjord» foran «Ørland».
+# De tre tegnene etter «z» i ASCII tar plassene.
+_NORSK_ORDEN = str.maketrans("æøå", "{|}")
+
+
+def alfabetisk(ord_: set[str] | list[str]) -> list[str]:
+    """«Meløy», «Åfjord», «Lurøy», «Ørland» -> «Lurøy», «Meløy», «Ørland»,
+    «Åfjord». Store og små bokstaver sorteres likt."""
+    return sorted(ord_, key=lambda o: o.casefold().translate(_NORSK_ORDEN))
+
+
 # ---------------------------------------------------------------- tall + ord
 #
 # «1 tillatelser» sto på lokalitetssiden fra den ble bygget. Feilen er
