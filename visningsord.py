@@ -621,6 +621,28 @@ def kilde_kort(navn: object) -> str:
     return tekst
 
 
+def vurdering(utgiver: object) -> str:
+    """«BarentsWatchs vurdering»: den grå linja ved en påstand som er
+    kildens egen slutning (`paastand.VURDERT`).
+
+    HVEM SOM HAR VURDERT, ikke et nivå i modellen vår. Til R1c
+    (03.12.2026) sto «BarentsWatch · uke 45, 2026 · vurdert» på 1 033
+    lokalitetssider, og ordet kunne like gjerne være vårt. Slutningen er
+    BarentsWatchs: et anlegg som ikke har rapportert lus på fire uker
+    eller mer, regner de som uten fisk (`isFallow` i API-dokumentasjonen,
+    arkivert 02.11.2026).
+
+    Et navn som slutter på s, x eller z får apostrof. En forkortelse med
+    punktum bøyes ikke: «Fiskeridir.s» er ikke norsk.
+    """
+    navn = "" if utgiver is None else str(utgiver).strip()
+    if not navn:
+        return "kildens vurdering"
+    if not navn[-1].isalpha():
+        return f"vurdering fra {navn}"
+    return f"{navn}{'’' if navn[-1].lower() in 'sxz' else 's'} vurdering"
+
+
 def verdi(navn: str, raa: object, kilde: str = "") -> str:
     """Verdien på norsk. Ukjent kode kommer ordrett igjennom og telles.
 

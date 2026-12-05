@@ -3403,7 +3403,9 @@ def test_d_ingen_endringer_star_en_gang_med_en_dato():
     assert flat.count("endringer siden") == 1, flat.count("endringer siden")
     assert "Ingen vesentlige endringer siden 2. september 2026" in flat
     assert "Første øyeblikksbilde" not in flat
-    assert "Akvakulturregisteret 17.08.2026 · Tillatelsene 02.09.2026" in flat
+    # FRA R1c (03.12.2026): datoen vi begynte står i overskriften, og hver
+    # kilde med sin dato bak et klikk under lista.
+    assert "Akvakulturregisteret: 17.08.2026 Tillatelsene: 02.09.2026" in flat
 
 
 # Enhetsregisteret BEKREFTER at tildelt-nummeret i fiksturen finnes.
@@ -4267,7 +4269,8 @@ FORKLARINGENE = (
     "«I dag» står bare når Enhetsregisteret bekrefter at enheten finnes.",
     "«Journalført senest denne datoen»</strong> er ikke det samme",
     "Navnet står i registerfeltene i registerets egen skrivemåte.",
-    "Tomrom betyr ikke null.",
+    # «Tom» fra R1c (03.12.2026): ordet i grafens tegnforklaring.
+    "Tom betyr ikke null.",
     "tiltaksgrensa BarentsWatch oppgir uke for uke.",
 )
 
@@ -6399,8 +6402,9 @@ def test_en_gammel_rapport_er_ukjent_og_ikke_ja():
     fisk = _fiskepaastand([_rute("2026-10-19", "Ja", "2025-12-31")],
                           ["2026-10-19"], akva_dato="2026-10-19")
     assert fisk["utgaatt"] and fisk["vist"] == "ukjent"
+    # «UKJENT NÅ» ER SVARET, og rapportens eget står etter datoen (R1c).
     assert _tekst(nettsted._fiskeledd(fisk)) == \
-        "fisk ukjent, siste rapport 31.12.2025"
+        "fisk: ukjent nå · siste rapport 31.12.2025: ja"
     assert nettsted._fiskeledd(None) is None
 
 
@@ -6886,6 +6890,412 @@ def test_fisk_i_tilstanden_er_kildens_nyeste_svar_ogsaa_naar_laget_gaar_bakover(
         ["2026-09-22", "2026-10-19"], akva_dato="2026-10-19")
     assert fisk["herkomst"]["gjelder"] == "2026-07-31"
     assert fisk["utgaatt"] and fisk["vist"] == "ukjent"
+
+
+# ==================================== lokalitetssiden i leserens ord
+#
+# R1c punkt 8 (03.12.2026). Toppen sier hva siste rapport sa, «vurdert»
+# står som BarentsWatchs vurdering, tidslinja har datoen i overskriften, og
+# grafens forklaring og «Uker uten tall» bruker vanlige ord. Ingenting er
+# tatt bort: tellingene og datoene per kilde står ett klikk unna.
+
+def _gammel_fisk(svar, rapport="2026-04-30", hentet="2026-09-15"):
+    return nettsted._biolagstripe([_rute(hentet, svar, rapport)], [hentet])
+
+
+@pytest.mark.parametrize("svar, sist", [("Nei", "nei"), ("Ja", "ja")])
+def test_toppen_sier_ukjent_naa_og_hva_siste_rapport_sa(svar, sist):
+    """Oppdraget, ordrett: «Fisk: ukjent nå · siste rapport 30.04.2026:
+    nei». MÅLT på HEAD: 340 sider sa «Fisk ukjent, siste rapport …» uten
+    svaret."""
+    html = _side(biolag=_gammel_fisk(svar))
+    linje = re.search(r'<ul class="lok-sammendrag">\s*<li>(.*?)</li>', html, re.S)
+    assert re.sub(r"<[^>]+>", "", linje.group(1)).strip() == \
+        f"Fisk: ukjent nå · siste rapport 30.04.2026: {sist}"
+    assert '<time datetime="2026-04-30">30.04.2026</time>' in linje.group(1)
+    # TILSTANDEN: «ukjent nå» er svaret, og rapportens eget står i den grå
+    # linja med datoen sin, merket som kildens verdi.
+    rad = " ".join(re.search(r"<dt>Fisk</dt>\s*<dd>(.*?)</dd>", html, re.S).group(1).split())
+    assert '<span class="mangler" data-felt="paastand_utgaatt">ukjent nå</span>' in rad
+    assert ('<span class="herkomst">Fiskeridir. · siste rapport '
+            '<time datetime="2026-04-30">30.04.2026</time>: '
+            f'<span data-felt="har_fisk">{sist}</span></span>') in rad
+
+
+def test_alderen_avgjor_fortsatt_svaret():
+    """Alder-regelen i BRIEF står: en utgått påstand er «ukjent», også når
+    siden sier hva rapporten sa. Og en rapport som gjelder, har ikke
+    «ukjent nå» eller noe svar etter datoen."""
+    gammel = nettsted.lokalitetspaastander(
+        {"akva_dato": "2026-09-14", "eierskap_dato": "2026-09-14",
+         "biolag": _gammel_fisk("Ja")})["fisk"]
+    assert (gammel["utgaatt"], gammel["vist"], gammel["sist"]) == (True, "ukjent", "ja")
+    fersk = nettsted.lokalitetspaastander(
+        {"akva_dato": "2026-09-14", "eierskap_dato": "2026-09-14",
+         "biolag": _gammel_fisk("Ja", rapport="2026-08-31")})["fisk"]
+    assert (fersk["utgaatt"], fersk["vist"], fersk["sist"]) == (False, "ja", "")
+    assert nettsted.siste_fiskesvar(fersk) == ""
+    html = _side()
+    assert "ukjent nå" not in html
+    assert _tekst(nettsted._fiskeledd(fersk)) == "fisk per 31.08.2026"
+
+
+def test_et_svar_som_ikke_er_ja_eller_nei_staar_ikke_etter_datoen():
+    """Bare kildens to ord er et svar på om det sto fisk der. En annen
+    verdi vises ikke som et: datoen står alene, som før."""
+    fisk = nettsted.lokalitetspaastander(
+        {"akva_dato": "2026-09-14", "eierskap_dato": "2026-09-14",
+         "biolag": _gammel_fisk("Ukjent")})["fisk"]
+    assert fisk["utgaatt"] and fisk["sist"] == ""
+    assert _tekst(nettsted._fiskeledd(fisk)) == \
+        "fisk: ukjent nå · siste rapport 30.04.2026"
+    rad = re.search(r"<dt>Fisk</dt>\s*<dd>(.*?)</dd>",
+                    _side(biolag=_gammel_fisk("Ukjent")), re.S).group(1)
+    assert 'data-felt="har_fisk"' not in rad
+    assert "30.04.2026</time></span>" in rad
+
+
+def test_vurdert_staar_som_barentswatchs_vurdering():
+    """«Brakklagt» er BarentsWatchs slutning, og den grå linja sier hvem
+    sin. MÅLT på HEAD: «· vurdert» sto på 1 033 sider, uten at noe sa hvem
+    som hadde vurdert."""
+    html = _fisk_og_lus("2026-08-31", "Ja", "2026-08-31", "True")
+    flat = " ".join(html.split())
+    lus = re.search(r"<dt>Lakselus</dt>\s*<dd>(.*?)</dd>", flat).group(1)
+    assert ('<span data-felt="brakklagt">brakklagt</span> <span class="herkomst">'
+            '<a href="/om/#lesing-alder">BarentsWatchs vurdering</a> · '
+            '<time datetime="2026-08-31">uke 36, 2026</time></span>') in lus
+    # Den uenige påstanden i fiskeraden er også BarentsWatchs, i sin egen
+    # <dd> under fiskens.
+    fisk, uenige = re.search(r'<dt>Fisk</dt>\s*<dd>(.*?)</dd>\s*<dd class="uenige"[^>]*>'
+                             r"(.*?)</dd>\s*</div>", flat).groups()
+    assert "Uenige:" not in fisk
+    assert "Uenige:" in uenige and "BarentsWatchs vurdering</a> · " in uenige
+    assert "· vurdert" not in flat
+    # NIVÅET STÅR I MERKINGEN som før: det er den porten og kvalitetsrapporten leser.
+    assert flat.count('data-nivaa="vurdert"') >= 2
+
+
+def test_fiskeraden_holder_avsnittsgrensa_ogsaa_med_utgaatt_rapport_og_uenige():
+    """Den lengste raden: «ukjent nå», siste rapports svar og BarentsWatch
+    uenig om samme uke. MÅLT 03.12.2026 med publiseringsvakten på et
+    delbygg: som ett avsnitt var den 115 tegn på 14 sider, og grensa er
+    110. Hver kildes svar er nå sitt eget avsnitt."""
+    import publiseringsvakt
+    flat = " ".join(_fisk_og_lus("2026-04-30", "Nei", "2026-04-27", "False").split())
+    a = flat.index("<dt>Fisk</dt>")
+    rad = flat[a:flat.index("</div>", a)]
+    avsnitt = [" ".join(re.sub(r"<[^>]+>", "", dd).split())
+               for dd in re.findall(r"<dd[^>]*>(.*?)</dd>", rad)]
+    assert avsnitt == [
+        "ukjent nå Fiskeridir. · siste rapport 30.04.2026: nei",
+        "Uenige: ikke brakklagt BarentsWatchs vurdering · uke 18, 2026"]
+    assert max(map(len, avsnitt)) <= publiseringsvakt.AVSNITTSGRENSE
+    # Sammen var de over: det er derfor de står hver for seg.
+    assert len(" ".join(avsnitt)) > publiseringsvakt.AVSNITTSGRENSE
+
+
+def test_et_oppgitt_lusetall_har_ingen_vurdering():
+    html = " ".join(_side().split())
+    lus = re.search(r"<dt>Lakselus</dt>\s*<dd>(.*?)</dd>", html).group(1)
+    assert "voksne hunnlus" in lus and "vurdering" not in lus
+    assert '<span class="herkomst">BarentsWatch · ' in lus
+
+
+@pytest.mark.parametrize("utgiver, ventet", [
+    ("BarentsWatch", "BarentsWatchs vurdering"),
+    ("Lovdata", "Lovdatas vurdering"),
+    # s, x og z får apostrof, og en forkortelse med punktum bøyes ikke.
+    ("Havforsknings", "Havforsknings’ vurdering"),
+    ("Fiskeridir.", "vurdering fra Fiskeridir."),
+    ("", "kildens vurdering"),
+    (None, "kildens vurdering"),
+])
+def test_vurderingen_navngir_den_som_har_vurdert(utgiver, ventet):
+    assert visningsord.vurdering(utgiver) == ventet
+
+
+_TO_KILDER = [{"kilde": "akvakultur", "fra": "2026-08-17"},
+              {"kilde": "eierskap", "fra": "2026-09-02"}]
+
+
+def _tidslinje(html: str) -> str:
+    a = html.index('id="endringer-register"')
+    return " ".join(html[a:html.index("</section>", a)].split())
+
+
+def test_tidslinja_har_datoen_vi_begynte_i_overskriften():
+    """Oppdraget: «Endringer siden vi begynte å følge med (17. august
+    2026)». MÅLT på HEAD: «Observert av Kystloggen» og en post «Første
+    henting» sto på alle 1 786 lokalitetssidene."""
+    sek = _tidslinje(_side(dekning_fra=_TO_KILDER))
+    assert ('<h2 id="observert-tittel">Endringer siden vi begynte å følge med '
+            '(<time datetime="2026-08-17">17. august 2026</time>)</h2>') in sek
+    for ordet in ("Observert av Kystloggen", "Første henting", "tidsakse-forste",
+                  "Endringer vi har sett", "Vi begynte å følge med"):
+        assert ordet not in sek, ordet
+    # ENDRINGEN STÅR, og bare den: dagen vi begynte er ikke en post.
+    assert sek.count("<li data-kilde=") == 1
+    assert 'data-kilde="akvakultur" data-gjelder="2026-08-31"' in sek
+    assert "Vi har ikke sett noen endringer." not in sek
+
+
+def test_hver_kilde_med_sin_dato_staar_ett_klikk_unna():
+    """Ingenting er slettet: datoene som sto i posten «Første henting»,
+    står bak et klikk under lista, eldst først."""
+    sek = _tidslinje(_side(dekning_fra=_TO_KILDER))
+    a = sek.index('<details class="tallboks dekning-fra">')
+    boks = sek[a:sek.index("</details>", a)]
+    assert "<summary>Når vi begynte å følge hver kilde</summary>" in boks
+    assert re.findall(r"<li>(.*?)</li>", boks) == [
+        'Akvakulturregisteret: <time datetime="2026-08-17">17.08.2026</time>',
+        'Tillatelsene: <time datetime="2026-09-02">02.09.2026</time>']
+    assert "open" not in sek[a:a + 45], "lukket som standard"
+
+
+def test_uten_endringer_sier_tidslinja_det_og_ikke_hvor_lenge():
+    """983 av 1 786 sider hadde bare posten «Første henting» (MÅLT på
+    HEAD). Uten den ville seksjonen stått tom. Setningen sier at vi ikke
+    har sett noe, ikke «siden 17. august»: tillatelsene kom med 2.
+    september, og oppsummeringen øverst har datoen der alt er dekket."""
+    sek = _tidslinje(_side(endringer=[], dekning_fra=_TO_KILDER,
+                           akva_dato="2026-10-19", eierskap_dato="2026-10-19"))
+    assert '<p class="tomt">Vi har ikke sett noen endringer.</p>' in sek
+    assert "<ol" not in sek and "<li data-kilde=" not in sek
+    assert "Når vi begynte å følge hver kilde" in sek
+
+
+def test_bare_tekniske_endringer_staar_bak_klikket_uten_tom_setning():
+    sek = _tidslinje(_side(observert=[
+        _post("versjon_gyldig_fra", "teknisk", "2026-10-05")]))
+    assert "<summary>1 teknisk endring</summary>" in sek
+    assert "Vi har ikke sett noen endringer." not in sek
+    assert '<ol class="tidsakse tidsakse--observert">' not in sek
+    # UTEN EN DATO Å SETTE, står overskriften uten parentes og uten klikk.
+    assert ('<h2 id="observert-tittel">Endringer siden vi begynte å følge '
+            'med</h2>') in sek
+    assert "Når vi begynte å følge hver kilde" not in sek
+
+
+def test_dagen_vi_begynte_er_fortsatt_en_post_i_dataene():
+    """Posten bærer datoen og dekningen som før; det er malen som har
+    flyttet dem. `vesentlige_i_vinduet()` teller den ikke, som før."""
+    poster = nettsted._observert_historikk([], _TO_KILDER, None)
+    assert [(p["forste"], p["dato"]) for p in poster] == [(True, "2026-08-17")]
+    assert [d["fra"] for d in poster[0]["dekning"]] == ["2026-08-17", "2026-09-02"]
+    vindu = nettsted.endringsvindu("2026-10-19", _TO_KILDER, 12)
+    assert nettsted.vesentlige_i_vinduet(poster, vindu) == []
+
+
+def test_rapporten_slik_vi_leste_den_staar_bak_et_klikk_uten_telling_paa_det():
+    """«Hentet N ganger» var ordene på klikket, på 1 076 sider (MÅLT på
+    HEAD). Nå sier klikket hva som ligger bak, og tellingen står bak det."""
+    html = " ".join(_side().split())
+    a = html.index('<table id="biomasselag-uke"')
+    boks = html[html.rindex("<details", 0, a):a]
+    assert "<summary>Rapporten slik vi leste den, uke for uke</summary>" in boks
+    assert 'id="biomasselag-uke-tittel">Hentet 1 gang ' in boks
+    assert not re.search(r"<summary>[^<]*Hentet", html)
+
+
+def test_grafens_forklaring_bruker_vanlige_ord():
+    """«tom» og «tynn strek», der det sto «tomrom» og «hårstrek», i
+    tegnforklaringen og i beskrivelsen en skjermleser får."""
+    serie = _serie_med_hull("2013-05-27", "2018-01-15")
+    html = " ".join(_side(lus_serie=serie, lusegraf=nettsted.lusegraf(serie)).split())
+    assert '<span class="tegn">tom: ingen rapport</span>' in html
+    assert '<span class="tegn">tynn strek: målt null</span>' in html
+    beskrivelse = re.search(r'<desc id="lusegraf-tekst">(.*?)</desc>', html).group(1)
+    assert "står tomme på sin plass i tiden" in beskrivelse
+    assert "har en tynn strek på nullinja" in beskrivelse
+    for ordet in ("tomrom", "hårstrek", "uforklart"):
+        assert ordet not in re.sub(r"<!--.*?-->", "", html), ordet
+
+
+def test_stripas_forklaring_sier_hva_vurderingen_bygger_paa():
+    """Kildens egen regel, lest i API-dokumentasjonen for `isFallow`
+    (arkivert 02.11.2026): ikke rapportert lus på fire uker eller mer."""
+    import tidsakse  # noqa: F401  (stripa leser tidsaksens navn)
+    f = {"felt": "grunn", "navn": "Drift", "nivaa": "vurdert",
+         "tekst": "Brakklagt er BarentsWatchs vurdering: anlegget "
+                  "har ikke rapportert lus på fire uker eller mer.",
+         "mer": ["I drift er de andre ukene i tellingen."],
+         "herkomst": {"kilde": "lusetall", "kort": "BarentsWatch",
+                      "gjelder": "2026-11-02", "vist": "uke 45, 2026"}}
+    mal = nettsted._miljo().from_string(
+        '{% from "paastand.html.j2" import herkomst %}'
+        '<dd>{{ f.tekst }}</dd>{% for l in f.get("mer", []) %}<dd>{{ l }}</dd>{% endfor %}'
+        '<dd>{{ herkomst(f.herkomst, merknad="vurdert") }}</dd>')
+    ut = mal.render(f=f)
+    assert ut.count("<dd>") == 3
+    assert ('<a href="/om/#lesing-alder">BarentsWatchs vurdering</a> · '
+            '<time datetime="2026-11-02">uke 45, 2026</time>') in ut
+    kilde = (Path(__file__).resolve().parents[1] / "maler"
+             / "lokalitet.html.j2").read_text(encoding="utf-8")
+    assert '{%- for linje in f.get("mer", []) %}' in kilde
+
+
+# ---- de samme ordene på hver lokalitetsside i bygget
+#
+# Prøvene over viser at malen kan si det. Disse viser at hver side i
+# bygget sier det, og at ingen av de gamle ordene står igjen. MÅLT
+# 03.12.2026 på et delbygg av alle 1 786 lokalitetssidene: 340 med «ukjent
+# nå» om fisken (333 der siste rapport sa nei, 7 der den sa ja), 1 033 med
+# «BarentsWatchs vurdering» (1 498 linjer), 983 uten en eneste endring.
+
+_trenger_lokalitetssider = pytest.mark.skipif(
+    not NETTSTED or not (Path(NETTSTED) / "lokalitet").is_dir(),
+    reason="HAVBRUK_NETTSTED peker ikke på et bygget nettsted med "
+           "lokalitetssider — bygg med `python nettsted.py --alle --ut "
+           "<mappe>` først")
+
+# Ordene som sto på lokalitetssiden til R1c, og som en leser fra næringa
+# ikke kan. «Øyeblikksbilde» står bare i «Siter» og hører til ordlista
+# (punkt 2), ikke hit.
+_GAMLE_ORD = ("Første henting", "Observert av Kystloggen", "tidsakse-forste",
+              "tomrom", "hårstrek", "uforklart", "<dt>Uten tall</dt>",
+              "· vurdert", "Fisk ukjent, siste rapport")
+
+
+@pytest.fixture(scope="module")
+def lokalitetsutdrag() -> list[dict]:
+    """Det prøvene under leser av hver lokalitetsside i bygget, hentet i
+    ETT gjennomløp. Sidene er 376 MB til sammen, så utdraget og ikke siden
+    blir liggende i minnet."""
+    rad = lambda navn, side: re.search(                     # noqa: E731
+        rf'<div([^>]*)>\s*<dt>{navn}</dt>\s*<dd>(.*?)</dd>\s*</div>', side)
+    ut = []
+    for fil in sorted((Path(NETTSTED) / "lokalitet").glob("*/index.html"),
+                      key=lambda p: int(p.parent.name)):
+        side = " ".join(fil.read_text(encoding="utf-8").split())
+        topp = re.search(r'<ul class="lok-sammendrag">(.*?)</ul>', side)
+        tid = re.search(r'<section class="seksjon" id="endringer-register".*?</section>',
+                        side)
+        fisk, lus = rad("Fisk", side), rad("Lakselus", side)
+        ut.append({
+            "nr": fil.parent.name,
+            "topp": " ".join(re.sub(r"<[^>]+>", " ", topp.group(1)).split()) if topp else "",
+            "fisk": fisk.group(2) if fisk else None,
+            "lus": lus.group(2) if lus else None,
+            "lus_merke": lus.group(1) if lus else "",
+            "tidslinje": tid.group(0) if tid else "",
+            "gamle": [o for o in _GAMLE_ORD if o in side],
+            "hentet_paa_klikket": bool(re.search(r"<summary>[^<]*Hentet", side)),
+            "vurdert_merker": len(re.findall(
+                r'<(?!td\b)\w+[^>]*data-nivaa="vurdert"', side)),
+            "vurdert_linjer": side.count(
+                '<a href="/om/#lesing-alder">BarentsWatchs vurdering</a>'),
+            "tegn": (side.count('<span class="tegn">tom: ingen rapport</span>'),
+                     side.count('<span class="tegn">tynn strek: målt null</span>')),
+            "graf": 'id="lusegraf-tekst"' in side,
+        })
+    return ut
+
+
+@_trenger_lokalitetssider
+def test_ingen_lokalitetsside_har_de_gamle_ordene(lokalitetsutdrag):
+    """Ordlista i R1c punkt 8, på hver side: ingen «Første henting»,
+    «Observert av Kystloggen», «tomrom», «hårstrek», «uforklart», «Uten
+    tall» alene eller «· vurdert», og ingen telling på klikket."""
+    assert len(lokalitetsutdrag) > 1500, len(lokalitetsutdrag)
+    feil = [(s["nr"], s["gamle"]) for s in lokalitetsutdrag if s["gamle"]]
+    assert not feil, f"{len(feil)} sider: {feil[:5]}"
+    paa_klikket = [s["nr"] for s in lokalitetsutdrag if s["hentet_paa_klikket"]]
+    assert not paa_klikket, paa_klikket[:5]
+    # Grafens tegnforklaring: de to nye ordene, like mange ganger, på hver
+    # side med graf.
+    med_graf = [s for s in lokalitetsutdrag if s["graf"]]
+    skjeve = [(s["nr"], s["tegn"]) for s in med_graf
+              if not s["tegn"][0] or s["tegn"][0] != s["tegn"][1]]
+    assert len(med_graf) > 900 and not skjeve, (len(med_graf), skjeve[:5])
+
+
+@_trenger_lokalitetssider
+def test_hver_side_med_utgaatt_fiskerapport_sier_hva_den_sa(lokalitetsutdrag):
+    """Toppen og tilstanden sier det samme: «ukjent nå», datoen for siste
+    rapport og svaret i den. Og ingen side sier «ukjent nå» ett sted og
+    noe annet et annet."""
+    topp = re.compile(r"Fisk: ukjent nå · siste rapport (\d\d\.\d\d\.\d{4})(?: : (ja|nei))?")
+    raden = re.compile(
+        r'<span class="mangler" data-felt="paastand_utgaatt">ukjent nå</span> '
+        r'<span class="herkomst">Fiskeridir\. · siste rapport '
+        r'<time datetime="\d{4}-\d\d-\d\d">(\d\d\.\d\d\.\d{4})</time>'
+        r'(?:: <span data-felt="har_fisk">(ja|nei)</span>)?</span>')
+    feil, svar = [], {"ja": 0, "nei": 0, None: 0}
+    for s in lokalitetsutdrag:
+        t = topp.search(s["topp"])
+        utgaatt = bool(s["fisk"]) and 'data-felt="paastand_utgaatt"' in s["fisk"]
+        if not utgaatt:
+            if t or "ukjent nå" in s["topp"]:
+                feil.append((s["nr"], "toppen sier ukjent nå, tilstanden ikke"))
+            continue
+        r = raden.search(s["fisk"])
+        if not r or not t or t.groups() != r.groups():
+            feil.append((s["nr"], s["topp"][:70], s["fisk"][:160]))
+            continue
+        svar[r.group(2)] += 1
+    assert not feil, f"{len(feil)} sider: {feil[:4]}"
+    # MÅLT 03.12.2026: 333 nei og 7 ja. Ingen uten svar: rapporten sier
+    # alltid ja eller nei.
+    assert svar["nei"] > 200 and svar["ja"] >= 1 and svar[None] == 0, svar
+
+
+@_trenger_lokalitetssider
+def test_hver_vurdering_i_bygget_navngir_barentswatch(lokalitetsutdrag):
+    """«Brakklagt» er BarentsWatchs slutning, og den grå linja sier det:
+    like mange «BarentsWatchs vurdering» som påstander merket `vurdert`.
+    Unntaket er lusepåstanden som er utgått: der er svaret «ukjent nå»,
+    og det er vårt."""
+    feil, linjer, utgaatte = [], 0, 0
+    for s in lokalitetsutdrag:
+        utgaatt = int(bool(s["lus"]) and 'data-nivaa="vurdert"' in s["lus_merke"]
+                      and 'data-felt="paastand_utgaatt"' in s["lus"])
+        if s["vurdert_linjer"] != s["vurdert_merker"] - utgaatt:
+            feil.append((s["nr"], s["vurdert_linjer"], s["vurdert_merker"], utgaatt))
+        if s["lus"] and 'data-felt="brakklagt"' in s["lus"] \
+                and '<a href="/om/#lesing-alder">BarentsWatchs vurdering</a> · <time' \
+                not in s["lus"]:
+            feil.append((s["nr"], s["lus"][:160]))
+        if s["fisk"] and "Uenige:" in s["fisk"] \
+                and "BarentsWatchs vurdering</a>" not in s["fisk"]:
+            feil.append((s["nr"], s["fisk"][:200]))
+        linjer += s["vurdert_linjer"]
+        utgaatte += utgaatt
+    assert not feil, f"{len(feil)} funn: {feil[:4]}"
+    # MÅLT 03.12.2026: 1 498 linjer, og 2 utgåtte lusepåstander uten.
+    assert linjer > 1000 and utgaatte < 50, (linjer, utgaatte)
+
+
+@_trenger_lokalitetssider
+def test_hver_tidslinje_i_bygget_har_datoen_i_overskriften(lokalitetsutdrag):
+    """Overskriften sier når vi begynte, hver kilde med sin dato står bak
+    klikket under lista, og en side uten poster sier at vi ikke har sett
+    noe. Aldri begge deler, aldri ingen av dem."""
+    overskrift = re.compile(
+        r'<h2 id="observert-tittel">Endringer siden vi begynte å følge med '
+        r'\(<time datetime="(\d{4}-\d\d-\d\d)">\d{1,2}\. \w+ \d{4}</time>\)</h2>')
+    dekning = re.compile(
+        r'<details class="tallboks dekning-fra"> <summary>Når vi begynte å følge '
+        r'hver kilde</summary> <ul class="dekningsliste">(.*?)</ul> </details>')
+    feil, tomme = [], 0
+    for s in lokalitetsutdrag:
+        sek = s["tidslinje"]
+        o, d = overskrift.search(sek), dekning.search(sek)
+        if not o or not d:
+            feil.append((s["nr"], "overskrift eller kildeliste mangler"))
+            continue
+        datoer = re.findall(r'<li>[^<:]+: <time datetime="(\d{4}-\d\d-\d\d)">'
+                            r'\d\d\.\d\d\.\d{4}</time></li>', d.group(1))
+        # Overskriftens dato er den eldste av kildenes.
+        if not datoer or o.group(1) != min(datoer):
+            feil.append((s["nr"], o.group(1), datoer))
+        poster = sek.count("<li data-kilde=")
+        tom = "Vi har ikke sett noen endringer." in sek
+        if tom == bool(poster):
+            feil.append((s["nr"], "poster og tom setning", poster, tom))
+        tomme += tom
+    assert not feil, f"{len(feil)} sider: {feil[:4]}"
+    assert tomme > 500, tomme
 
 
 # ==================================== beviset

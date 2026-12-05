@@ -162,7 +162,7 @@
   <p>Datoen er mandag i ISO-uka tellingen gjelder for.</p>
   <p>Tellingen gjelder laks og ørret i sjø. Et anlegg uten laks, eller på
     land, har ingen lusetall.</p>
-  <p><strong>Tomrom betyr ikke null.</strong> En uke uten søyle er en uke
+  <p><strong>Tom betyr ikke null.</strong> En uke uten søyle er en uke
     kilden ikke oppgir noe tall for.</p>
   {#- DØDE FELT. Lokalitetssidenes tabellnote lenker hit. Kolonnene og
       datoene er `nettsted.dode_kolonner()`, av `kilder.lusetall.dodt_fra`. #}
@@ -173,7 +173,7 @@
     viser «–».</p>
   <p>Nedlastingene har verdien kilden sendte, uendret.</p>
   {% endif %}
-  <p>En hårstrek på nullinja er en uke som er målt til null.</p>
+  <p>En tynn strek på nullinja er en uke som er målt til null.</p>
   {#- BRAKKLEGGINGEN STÅR I SYKLUSSTRIPA, ikke i grafen (16c, tillegg 2).
       Til 26.11.2026 sto den som en lav grå strek under aksen. #}
   <p>Brakkleggingen står i stripa ved grafen: en fylt uke er i drift, en
@@ -185,6 +185,12 @@
     eller over uka sin grense.</p>
   <p>«Brakklagt» er BarentsWatchs vurdering «Trolig uten fisk», ikke noe
     oppdretteren har rapportert.</p>
+  {#- KILDENS EGEN REGEL, lest 03.12.2026 i API-dokumentasjonen for
+      `isFallow` (arkivert 02.11.2026). Se `nettsted._stripeforklaring()`. #}
+  <p>De setter den når anlegget ikke har rapportert lus på fire uker eller
+    mer.</p>
+  <p>«Ikke rapportert» under grafen er uker i tellingen uten tall og uten
+    brakklegging.</p>
   {#- HAS SALMONOIDS ER STEDET, ikke fisken (M25). Kolonnen het «Laksefisk»
       til 23.11.2026 og sto «ja» ved siden av «Brakklagt: ja» i 44 % av
       radene. #}
@@ -197,22 +203,27 @@
 </details>
 
 <details class="forklaring" id="lesing-alder">
-  <summary>«Ukjent», «vurdert» og «uenige»</summary>
-  <p><strong>Ukjent:</strong> påstanden er eldre enn to
+  <summary>«Ukjent nå», «vurdering» og «uenige»</summary>
+  <p><strong>Ukjent nå:</strong> påstanden er eldre enn to
     rapporteringsperioder. Datoen er siste rapport.</p>
+  <p>Etter datoen står svaret i den rapporten, når den sa ja eller nei.</p>
   <p>To perioder er to måneder for månedsrapportene og to uker for
     lusetall og registrene.</p>
-  <p><strong>Vurdert:</strong> kildens egen slutning, ikke noe som er
-    rapportert.</p>
+  <p><strong>BarentsWatchs vurdering:</strong> deres egen slutning, ikke
+    noe oppdretteren har rapportert.</p>
+  <p>Brakklagt settes når anlegget ikke har rapportert lus på fire uker
+    eller mer.</p>
   <p><strong>Uenige:</strong> to kilder sier fisk og ingen fisk om samme
     uke og samme arter.</p>
   <p>Da står begge, hver med sin dato. Vi velger ikke mellom dem.</p>
 </details>
 
 <details class="forklaring" id="lesing-endringer">
-  <summary>Endringer vi har sett</summary>
-  <p>Første henting er dagen vi begynte å hente kilden. Endringer i
-    registerfeltene er fra den dagen og senere.</p>
+  <summary>Endringer siden vi begynte å følge med</summary>
+  <p>Datoen i overskriften er dagen vi begynte å følge med.</p>
+  <p>Endringer i registerfeltene er fra den dagen og senere.</p>
+  <p>Kildene kom ikke med samme dag. Datoen for hver står under lista på
+    siden.</p>
   <p>Datoen er som hovedregel når vi så endringen. Registeret oppgir ikke
     når det gjorde den.</p>
   <p>Endringen kan altså ha skjedd når som helst i uka før.</p>

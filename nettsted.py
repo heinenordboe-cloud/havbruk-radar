@@ -5680,9 +5680,17 @@ def _stripeforklaring(vist: tuple[str, ...], til: str,
     ut = []
     for felt in vist:
         if felt == "grunn":
+            # HVA VURDERINGEN BYGGER PÅ, med kildens egen regel (R1c). Lest
+            # 03.12.2026 i BarentsWatchs API-dokumentasjon for `isFallow`,
+            # arkivert 02.11.2026 (lusetall-innkomst-openapi): et anlegg
+            # som skal rapportere lakselus og ikke har gjort det på fire
+            # uker eller mer, regner de som uten fisk. MÅLT samme dag over
+            # 775 uker: av 22 607 uker uten rapport som IKKE er merket
+            # brakklagt, ligger 22 558 i strekk på høyst tre uker.
             ut.append({"felt": felt, "navn": "Drift", "nivaa": VURDERT,
-                       "tekst": "Brakklagt er BarentsWatchs «trolig uten fisk». "
-                                "I drift er de andre ukene i tellingen.",
+                       "tekst": "Brakklagt er BarentsWatchs vurdering: anlegget "
+                                "har ikke rapportert lus på fire uker eller mer.",
+                       "mer": ["I drift er de andre ukene i tellingen."],
                        "herkomst": h("lusetall", til, VURDERT, "brakklagt")})
         elif felt == "lus":
             ut.append({"felt": felt, "navn": "Lus", "nivaa": REGNET,
@@ -5844,11 +5852,17 @@ def _observert_historikk(endringer: list[dict], dekning_fra: list[dict],
                          felles: Felles | None) -> list[dict]:
     """Changeloggen som en loddrett tidslinje, nyest først.
 
-    SISTE POST ER «FØRSTE ØYEBLIKKSBILDE», og den er ikke pynt: uten den
+    ÉN POST ER DAGEN VI BEGYNTE (`forste`), og den er ikke pynt: uten den
     kan en leser ikke se forskjell på «ingenting har skjedd» og «vi
     begynte å se etter i forrige uke». Datoen er den eldste
     innsamlingsdatoen for kildene siden bygger på — ikke i dag, og ikke
     en kildes egen historikk.
+
+    POSTEN STÅR IKKE I LISTA PÅ SIDEN fra R1c (03.12.2026). Datoen står i
+    overskriften, «Endringer siden vi begynte å følge med (17. august
+    2026)», og `dekning` — hver kilde med sin dato — ett klikk unna under
+    lista. Til da sto den nederst som «Første henting», et ord for vårt
+    eget arbeid. Posten bærer det samme som før.
     """
     poster = [{
         "dato": e["dato"],
@@ -5890,7 +5904,7 @@ def _observert_historikk(endringer: list[dict], dekning_fra: list[dict],
         poster.append({
             "dato": fra,
             "uke": visningsord.isouke(fra),
-            "etikett": "Første henting",
+            "etikett": "Vi begynte å følge med",
             # DEN FØRSTE POSTEN ER EN OBSERVASJON: dette er dagen vi
             # begynte å hente, ikke en periode noe handler om.
             "datoslag": "henting",
@@ -6307,8 +6321,30 @@ def _rapportmaaneder(ruter: list[dict]) -> list[dict]:
 SAMMENDRAG_UKER = 12
 
 
+def siste_fiskesvar(fisk: dict) -> str:
+    """Hva den siste månedsrapporten sa, når påstanden er utgått: «ja»,
+    «nei» eller tomt.
+
+    «UKJENT NÅ» ER VÅRT SVAR PÅ ALDEREN, og det står. Rapporten sa likevel
+    noe, på sin dato, og leseren skal ikke måtte lete i tabellen etter det
+    (R1c, 03.12.2026). MÅLT på HEAD: 340 lokalitetssider sa «Fisk ukjent,
+    siste rapport …» uten svaret. På 333 av dem sa rapporten nei, på 7 ja.
+
+    SVARET ER FRA SAMME RAPPORT SOM DATOEN: kildens nyeste svar, som i
+    `lokalitetspaastander()`. På én side (19135) går kilden bakover: fra
+    hentingen 15.09.2026 svarte den 31.08 «nei», fra hentingen 02.11.2026
+    svarer den 31.07 «ja». Linja sier da 31.07 og «ja», og månedstabellen
+    under har begge månedene.
+
+    Bare kildens to ord. En annen verdi er ikke et svar på om det sto fisk
+    der, og da står datoen alene som før.
+    """
+    return JANEI_FISK.get(fisk["verdi"], "") if fisk.get("utgaatt") else ""
+
+
 def _fiskeledd(fisk: dict | None) -> list[tuple] | None:
-    """«fisk per 30.09.2026», eller «fisk ukjent, siste rapport 31.12.2025».
+    """«fisk per 30.09.2026», eller «fisk: ukjent nå · siste rapport
+    31.12.2025: ja».
 
     PÅSTANDEN OG IKKE VÅR OBSERVASJON. Datoen er månedsslutten rapporten
     gjelder for, aldri uka vi hentet den. Til 20.10.2026 sto «Fisk til
@@ -6317,14 +6353,20 @@ def _fiskeledd(fisk: dict | None) -> list[tuple] | None:
     Det første er vår tid brukt som verdens, det andre en påstand som
     har gått ut. Se paastand.py.
 
+    UTGÅTT: «ukjent nå» først, og så hva siste rapport sa, med datoen
+    (`siste_fiskesvar()`). Alderen avgjør fortsatt svaret; rapportens eget
+    står etter datoen sin.
+
     `fisk` er `paastand.vis()` for temaet «fisk», eller None.
     """
     if not fisk:
         return None
     h = fisk["herkomst"]
     if fisk["utgaatt"]:
-        return [("tekst", "fisk ukjent, siste rapport "),
+        ledd = [("tekst", "fisk: ukjent nå · siste rapport "),
                 ("tid", h["gjelder"], h["vist"])]
+        sist = siste_fiskesvar(fisk)
+        return ledd + [("tekst", f": {sist}")] if sist else ledd
     tekst = {"Ja": "fisk", "Nei": "ingen fisk"}.get(fisk["verdi"],
                                                     f"fisk: {fisk['vist']}")
     return [("tekst", f"{tekst} per "), ("tid", h["gjelder"], h["vist"])]
@@ -6472,6 +6514,8 @@ def lokalitetspaastander(lok: dict) -> dict:
                                   r["siste_rapport"][:10], r["har_fisk"],
                                   felt="har_fisk"),
                          ref, JANEI_FISK.get(r["har_fisk"], r["har_fisk"]))
+        # HVA SISTE RAPPORT SA, til den grå linja ved «ukjent nå».
+        ut["fisk"]["sist"] = siste_fiskesvar(ut["fisk"])
 
     # LAKSELUS: siste uke lokaliteten står i hos BarentsWatch. BARE der
     # BarentsWatch teller lus (`i_luseunivers()`): tellingen gjelder laks
@@ -7565,6 +7609,7 @@ def _miljo() -> Environment:
     miljo.filters["maaned"] = visningsord.maaned
     miljo.filters["kortdato"] = visningsord.kortdato
     miljo.filters["kildekort"] = visningsord.kilde_kort
+    miljo.filters["vurdering"] = visningsord.vurdering
     miljo.filters["datasett"] = visningsord.datasett
     miljo.filters["presisjon_kort"] = lambda p: PRESISJON_KORT.get(p, p)
     miljo.filters["tidspunkt"] = visningsord.tidspunkt

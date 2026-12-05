@@ -161,7 +161,11 @@
       fordi de er hentet samme dag fra samme utgiver.
 
       UTGÅTT ER «UKJENT», med datoen for siste rapport. Hendneset (10204)
-      sto med «Fisk til stede» ti måneder etter siste rapport. #}
+      sto med «Fisk til stede» ti måneder etter siste rapport.
+
+      «UKJENT NÅ», OG HVA SISTE RAPPORT SA (R1c, 03.12.2026): «ukjent nå»
+      er svaret, og rapportens eget står i den grå linja med datoen sin,
+      «siste rapport 30.04.2026: nei». Se `nettsted.siste_fiskesvar()`. #}
   {% set ps = lok.paastander %}
   <section aria-labelledby="tilstand-tittel">
     <h2 class="etikett" id="tilstand-tittel">Tilstanden nå</h2>
@@ -170,27 +174,33 @@
     <div{{ merke(p.herkomst, p.nivaa) }}>
       <dt>Fisk</dt>
       <dd>
-        {%- if p.utgaatt %}<span class="mangler" data-felt="paastand_utgaatt">ukjent</span>
-        {{ herkomst(p.herkomst, for_dato="siste rapport") }}
+        {%- if p.utgaatt %}<span class="mangler" data-felt="paastand_utgaatt">ukjent nå</span>
+        {{ herkomst(p.herkomst, for_dato="siste rapport", sa=p.get("sist", ""), sa_felt="har_fisk") }}
         {%- else %}<span data-felt="har_fisk">{{ p.vist }}</span>
-        {{ herkomst(p.herkomst) }}{% endif %}
-        {%- if ps.uenige %}
-        {#- KILDENE ER UENIGE OM SAMME UKE. Begge står, hver med sin dato:
-            en konflikt slås aldri sammen til én verdi. Se
-            `paastand.konflikt()`. #}
-        <span class="uenige"{{ merke(ps.uenige.herkomst, ps.uenige.nivaa) }}><strong>Uenige:</strong>
-          <span data-felt="brakklagt">{{ ps.uenige.vist }}</span>
-          {{ herkomst(ps.uenige.herkomst, merknad=ps.uenige.nivaa) }}</span>
-        {%- endif %}</dd>
+        {{ herkomst(p.herkomst) }}{% endif %}</dd>
+      {%- if ps.uenige %}
+      {#- KILDENE ER UENIGE OM SAMME UKE. Begge står, hver med sin dato:
+          en konflikt slås aldri sammen til én verdi. Se
+          `paastand.konflikt()`.
+
+          EN EGEN <dd>, fra R1c (03.12.2026): den andre kildens svar er
+          et eget svar på samme spørsmål. Som <span> i samme <dd> ble
+          avsnittet 115 tegn på 14 sider da linja over fikk «nå» og
+          rapportens svar, og grensa i publiseringsvakten er 110. #}
+      <dd class="uenige"{{ merke(ps.uenige.herkomst, ps.uenige.nivaa) }}><strong>Uenige:</strong>
+        <span data-felt="brakklagt">{{ ps.uenige.vist }}</span>
+        {{ herkomst(ps.uenige.herkomst, merknad=ps.uenige.nivaa) }}</dd>
+      {%- endif %}
     </div>
     {% endif %}
     {% if ps.lus %}{% set p = ps.lus %}
     {#- «VURDERT» er BarentsWatchs egen slutning «Trolig uten fisk», ikke
-        noe oppdretteren har rapportert (MALING-FUNN-OKTOBER F4.2). #}
+        noe oppdretteren har rapportert (MALING-FUNN-OKTOBER F4.2). Den
+        grå linja sier det: «BarentsWatchs vurdering», se `herkomst()`. #}
     <div{{ merke(p.herkomst, p.nivaa) }}>
       <dt>Lakselus</dt>
       <dd>
-        {%- if p.utgaatt %}<span class="mangler" data-felt="paastand_utgaatt">ukjent</span>
+        {%- if p.utgaatt %}<span class="mangler" data-felt="paastand_utgaatt">ukjent nå</span>
         {{ herkomst(p.herkomst, for_dato="siste") }}
         {%- else %}<span data-felt="{{ p.felt }}">{{ p.vist }}</span>
         {{ herkomst(p.herkomst, merknad="vurdert" if p.nivaa == "vurdert" else "") }}{% endif %}</dd>
@@ -439,12 +449,20 @@
    `/lokalitet/31397/#endringer-register`. En designrunde flytter ikke
    en adresse; det ville gjort hver eksisterende lenke til en død
    fragmentreferanse. #}
+{#- OVERSKRIFTEN SIER NÅR VI BEGYNTE (R1c, 03.12.2026). Til da sto
+    «Observert av Kystloggen» over «Endringer vi har sett», og datoen sto
+    nederst i lista som en egen post, «Første henting». MÅLT på HEAD: på
+    alle 1 786 sidene var posten datert 17.08.2026, og på 983 var den den
+    eneste. Datoen er den eldste av kildenes første innsamling
+    (`_observert_historikk()`); hver kilde med sin dato står ett klikk
+    unna, under lista. #}
+{% set forste = lok.observert|selectattr("forste")|list %}
 <section class="seksjon" id="endringer-register"
          aria-labelledby="observert-tittel">
   <div class="seksjonshode">
     <div>
-      <p class="etikett">Observert av Kystloggen</p>
-      <h2 id="observert-tittel">Endringer vi har sett</h2>
+      <h2 id="observert-tittel">Endringer siden vi begynte å følge med
+        {%- if forste %} (<time datetime="{{ forste[0].dato }}">{{ forste[0].dato|dato }}</time>){% endif %}</h2>
       {#- KILDENE ENDRINGENE KOMMER FRA, én gang for seksjonen. Datoen står
           på hver post. #}
       {% set ok = lok.observert|map(attribute="kilde")|select|map("kildekort")|unique|list %}
@@ -453,16 +471,14 @@
   </div>
 
   {#- VESENTLIG FØRST, TEKNISK SAMLET. Klassen kommer fra `vesentlighet`
-      og står på hver post — se `_lokalitetsendringer()`. «Første
-      øyeblikksbilde» er en vesentlig post og står i de vesentliges
-      tidsrekke, der datoen hører hjemme. #}
-  {% set vesentlige = lok.observert|selectattr("klasse", "equalto", "vesentlig")|list %}
+      og står på hver post — se `_lokalitetsendringer()`. Posten for
+      dagen vi begynte, er ikke en endring: datoen står i overskriften. #}
+  {% set vesentlige = lok.observert|selectattr("klasse", "equalto", "vesentlig")|rejectattr("forste")|list %}
   {% set tekniske = lok.observert|selectattr("klasse", "equalto", "teknisk")|list %}
   {% macro tidslinjepost(post) %}
-    {#- HVER POST ER EN KILDES PÅSTAND, datert. «Første henting» er det
-        ikke: den er vår opplysning om hva loggen dekker, og merkes ikke. #}
-    <li{% if post.forste %} class="tidsakse-forste"{% else %} data-kilde="{{ post.kilde }}"
-        data-gjelder="{{ post.dato[:10] }}" data-nivaa="oppgitt"{% endif %}
+    {#- HVER POST ER EN KILDES PÅSTAND, datert. #}
+    <li data-kilde="{{ post.kilde }}"
+        data-gjelder="{{ post.dato[:10] }}" data-nivaa="oppgitt"
         title="{{ post.uke }}">
       <span class="tidsakse-punkt" aria-hidden="true"></span>
       <p class="tidsakse-topp">
@@ -481,14 +497,6 @@
         <span class="tidsakse-bi">{{ post.gjelder }}</span>
         {% endif %}
       </p>
-      {% if post.forste %}
-      {#- HVER KILDE MED SIN DATO. At datoer lenger ned kan være eldre
-          (en kilde som daterer til uka den gjelder for) står på
-          /om/#lesing, ikke på hver side. #}
-      <div class="tidsakse-verdi">
-        {%- for d in post.dekning %}{{ d.navn }} <time datetime="{{ d.fra }}">{{ d.fra|kortdato }}</time>
-        {%- if not loop.last %} · {% endif %}{% endfor %}</div>
-      {% else %}
       <div class="tidsakse-verdi">
         {# MERKINGEN FØLGER VERDIEN, ikke kolonnen: en tom verdi
            merkes `verdi_mangler` og ikke med kildens feltnavn. En
@@ -517,19 +525,24 @@
       {%- for avsnitt in post.avklaring|default([]) %}
       <p class="tidsakse-avklaring">{{ avsnitt }}</p>
       {%- endfor %}
-      {% endif %}
     </li>
   {% endmacro %}
-  {#- «INGEN ENDRINGER SIDEN …» STÅR ÉN GANG, i oppsummeringen øverst,
-      med datoen der alle kildene er dekket (`endringsvindu()`). Til
-      20.10.2026 sto en egen setning her med datoen for den FØRSTE kilden,
-      og 382 sider sa «siden 17. august» og «siden 2. september» om det
-      samme. Tidslinja viser nå bare første henting når ingenting har
-      skjedd. #}
-  {% if lok.observert %}
+  {#- «INGEN VESENTLIGE ENDRINGER SIDEN …» STÅR ÉN GANG, i oppsummeringen
+      øverst, med datoen der alle kildene er dekket (`endringsvindu()`).
+      Til 20.10.2026 sto en egen setning her med datoen for den FØRSTE
+      kilden, og 382 sider sa «siden 17. august» og «siden 2. september»
+      om det samme.
+
+      UTEN EN ENESTE POST sier seksjonen at vi ikke har sett noe, og
+      ingenting om hvor lenge: «Vi har ikke sett noen endringer.» er sant
+      for hver kilde fra dagen den kom med. #}
+  {% if vesentlige %}
   <ol class="tidsakse tidsakse--observert">
     {% for post in vesentlige %}{{ tidslinjepost(post) }}{% endfor %}
   </ol>
+  {% elif not tekniske %}
+  <p class="tomt">Vi har ikke sett noen endringer.</p>
+  {% endif %}
   {% if tekniske %}
   <details class="tallboks tekniske-endringer">
     <summary>{{ antall(tekniske|length, "teknisk endring", "tekniske endringer") }}</summary>
@@ -538,6 +551,18 @@
     </ol>
   </details>
   {% endif %}
+  {#- HVER KILDE MED SIN DATO, ett klikk unna. Overskriften har den eldste;
+      kildene startet ikke samtidig (`_dekning_fra()`), og et eierskifte
+      før tillatelsene kom med, står ikke i lista. #}
+  {% if forste and forste[0].dekning %}
+  <details class="tallboks dekning-fra">
+    <summary>Når vi begynte å følge hver kilde</summary>
+    <ul class="dekningsliste">
+      {%- for d in forste[0].dekning %}
+      <li>{{ d.navn }}: <time datetime="{{ d.fra }}">{{ d.fra|kortdato }}</time></li>
+      {%- endfor %}
+    </ul>
+  </details>
   {% endif %}
 
   {#- OM TALLENE. Forklaringene som er like på hver lokalitetsside — hva
@@ -605,8 +630,8 @@
             {%- if m.har_fisk and x.fisk_herkomst %} {{ herkomst(x.fisk_herkomst) }}{% endif %}</td>
           <td data-felt="{{ feltmerke(m.arter, 'arter_tilstede') }}">{{ m.arter or VERDI_MANGLER }}</td>
           {#- ORDET, ikke kildens versaler (R1c): «aktiv». Tabellen bak
-              «Hentet N ganger» under er rapporten slik vi leste den, og
-              har kildens verdi. Se `visningsord.LOKALITETSSTATUS`. #}
+              klikket under er rapporten slik vi leste den, og har kildens
+              verdi. Se `visningsord.LOKALITETSSTATUS`. #}
           <td data-felt="{{ feltmerke(m.status, 'lokalitet_status') }}">{{ m.status_vist or VERDI_MANGLER }}</td>
           {% if med_bw %}
           {#- BARENTSWATCHS PÅSTAND OM SAMME UKE, med sin egen dato og sitt
@@ -627,10 +652,14 @@
     </div>
     {#- HENTINGENE: når VI leste hver rapport. Beviset for at kilden sa det,
         ikke en påstand om fisken — derfor bak et klikk. Ankeret
-        `#biomasselag-uke` er en adresse fra 22.09.2026 og blir stående. #}
+        `#biomasselag-uke` er en adresse fra 22.09.2026 og blir stående.
+
+        ORDENE PÅ KLIKKET sier hva som ligger bak, og tellingen står bak
+        det (R1c, 03.12.2026). Til da var klikket «Hentet N ganger», på
+        1 076 sider. #}
     <details class="tallboks">
-      <summary>Hentet {{ antall(b.observerte_uker, "gang", "ganger") }}</summary>
-    <p class="tabelltittel" id="biomasselag-uke-tittel">Rapporten slik vi leste den
+      <summary>Rapporten slik vi leste den, uke for uke</summary>
+    <p class="tabelltittel" id="biomasselag-uke-tittel">Hentet {{ antall(b.observerte_uker, "gang", "ganger") }}
       <span class="herkomst">{{ "biomasselag"|kildekort }}</span></p>
     <div class="tabellramme" role="region"
          aria-labelledby="biomasselag-uke-tittel" tabindex="0">
@@ -700,10 +729,10 @@
         <time datetime="{{ g.vindu_fra if kort else g.fra }}">{{ (g.vindu_fra if kort else g.fra)|uke }}</time> til
         <time datetime="{{ g.vindu_til if kort else g.til }}">{{ (g.vindu_til if kort else g.til)|uke }}</time>.
         {% if g.mangler %}{{ antall(g.mangler, "uke", "uker") }} der lokaliteten
-        ikke står i kildens svar, står som tomrom på sin plass i tiden.{% endif %} Høyeste målte
+        ikke står i kildens svar, står tomme på sin plass i tiden.{% endif %} Høyeste målte
         verdi er {{ g.maks }}. {{ antall(g.uker_med_tall, "uke", "uker") }} har tall, og i
         {{ antall(g.uten_tall, "uke", "uker") }} oppgir kilden ingenting — de har ingen
-        søyle. {{ antall(g.nuller, "uke", "uker") }} er målt til null og har en hårstrek
+        søyle. {{ antall(g.nuller, "uke", "uker") }} er målt til null og har en tynn strek
         på nullinja.{% if g.grense %} Den stiplede linja er tiltaksgrensa
         BarentsWatch oppgir for lokaliteten hver uke, {{ g.grense.verdier }}.{% endif %}
         {%- if g.over %} {{ antall(g.over, "uke", "uker") }} på eller over grensa står i rust.{% endif %}
@@ -747,8 +776,12 @@
       {% if g.over %}
       <span class="tegn"><span class="tegn-rute tegn-over"></span>over grensa</span>
       {% endif %}
-      <span class="tegn">tomrom: ingen rapport</span>
-      <span class="tegn">hårstrek: målt null</span>
+      {#- VANLIGE ORD (R1c, 03.12.2026): «tom» og «tynn strek», der det sto
+          «tomrom» og «hårstrek». En tom uke er en uke uten luserapport:
+          MÅLT samme dag har hver uke med tall `lus_er_rapportert` sann
+          hos BarentsWatch (413 961 av 413 961), og ingen uke uten. #}
+      <span class="tegn">tom: ingen rapport</span>
+      <span class="tegn">tynn strek: målt null</span>
     </figcaption>
 {% endmacro %}
   {#- STRIPA TEGNES når tidsaksen har noe å vise for lokaliteten. `lok.stripe`
@@ -859,6 +892,9 @@
         <div{{ merke(f.herkomst, f.nivaa) }}>
           <dt>{{ f.navn }}</dt>
           <dd>{{ f.tekst }}</dd>
+          {%- for linje in f.get("mer", []) %}
+          <dd>{{ linje }}</dd>
+          {%- endfor %}
           <dd>{{ herkomst(f.herkomst, merknad="vurdert" if f.nivaa == "vurdert" else "") }}</dd>
         </div>
         {% endfor %}
@@ -888,9 +924,9 @@
     {% if lok.lusegraf %}
     {% set g = lok.lusegraf %}
 
-    {#- TALLENE GRAFEN ER TEGNET AV, som etiketter. Hva tomrom, hårstrek og
-        grenselinje betyr, står én gang på /om/#lesing-lus — ikke på hver
-        av 1 781 sider. Hvert tall står fortsatt. #}
+    {#- TALLENE GRAFEN ER TEGNET AV, som etiketter. Hva en tom uke, en tynn
+        strek og grenselinja betyr, står én gang på /om/#lesing-lus — ikke
+        på hver av 1 781 sider. Hvert tall står fortsatt. #}
     {#- EN SAMMENSTILLING AV SERIEN, regnet av oss: nivået er «regnet», og
         perioden står i «Uker med tall». #}
     <dl class="fakta fakta--tett" aria-label="Tallene i grafen"{{ merke({"kilde": "lusetall", "gjelder": g.til}, "regnet") }}>
@@ -901,13 +937,19 @@
       {% if g.uten_tall %}
       {#- HVA SOM FORKLARER UKENE UTEN TALL. «Brakklagt» bare der
           BarentsWatch teller lus: utenfor tellingen er ordet ingen påstand
-          om fisken (16c, tillegg 6; `nettsted._utenfor_tellingen()`). #}
-      <div><dt>Uten tall</dt><dd>{{ tall(g.uten_tall) }}
+          om fisken (16c, tillegg 6; `nettsted._utenfor_tellingen()`).
+
+          «IKKE RAPPORTERT» der det sto «uforklart» (R1c, 03.12.2026), på
+          926 sider. Resten er ukene i tellingen som verken har tall eller
+          er brakklagt, og MÅLT samme dag over 775 uker sier BarentsWatch
+          selv at lus ikke er rapportert i hver eneste av dem
+          (`lus_er_rapportert` usann i 22 607 av 22 607). #}
+      <div><dt>Uker uten tall</dt><dd>{{ tall(g.uten_tall) }}
         {%- if g.hull_forklart or g.hull_utenfor or g.hull_uforklart %}
         <span class="fakta-etikett">
           {%- for n, hva in [(g.hull_forklart, "brakklagt"),
                              (g.hull_utenfor, "utenfor lusetellingen"),
-                             (g.hull_uforklart, "uforklart")] if n -%}
+                             (g.hull_uforklart, "ikke rapportert")] if n -%}
           {{ tall(n) }} {{ hva }}{% if not loop.last %}, {% endif %}
           {%- endfor %}</span>
         {%- endif %}</dd></div>

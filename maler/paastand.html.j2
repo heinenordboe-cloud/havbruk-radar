@@ -15,8 +15,19 @@
 {% macro merke(h, nivaa="oppgitt") %} data-kilde="{{ h.kilde }}" data-gjelder="{{ h.gjelder }}" data-nivaa="{{ nivaa }}"{% endmacro %}
 
 {# `for_dato` står foran datoen («siste rapport»), `merknad` bak den
-   («vurdert», «sum»). Begge er korte ord, aldri en forklaring. #}
-{% macro herkomst(h, merknad="", for_dato="") -%}
-<span class="herkomst">{{ h.kort }} · {% if for_dato %}{{ for_dato }} {% endif %}<time datetime="{{ h.gjelder }}">{{ h.vist }}</time>
-{%- if merknad %} · {{ merknad }}{% endif %}</span>
+   («sum»). Begge er korte ord, aldri en forklaring.
+
+   «VURDERT» ER KILDENS SLUTNING, og linja sier hvem sin: «BarentsWatchs
+   vurdering · uke 45, 2026», med lenke til forklaringen. Til R1c
+   (03.12.2026) sto «BarentsWatch · uke 45, 2026 · vurdert», og ingenting
+   sa hvem som hadde vurdert. Se `visningsord.vurdering()`.
+
+   `sa` er hva rapporten på datoen sa, når påstanden er utgått: «siste
+   rapport 30.04.2026: nei». Verdien er kildens og merkes med `sa_felt`. #}
+{% macro herkomst(h, merknad="", for_dato="", sa="", sa_felt="") -%}
+<span class="herkomst">
+{%- if merknad == "vurdert" %}<a href="/om/#lesing-alder">{{ h.kort|vurdering }}</a>
+{%- else %}{{ h.kort }}{% endif %} · {% if for_dato %}{{ for_dato }} {% endif %}<time datetime="{{ h.gjelder }}">{{ h.vist }}</time>
+{%- if sa %}: <span{% if sa_felt %} data-felt="{{ sa_felt }}"{% endif %}>{{ sa }}</span>{% endif %}
+{%- if merknad and merknad != "vurdert" %} · {{ merknad }}{% endif %}</span>
 {%- endmacro %}

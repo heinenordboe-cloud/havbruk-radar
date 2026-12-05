@@ -118,12 +118,15 @@ def test_samme_uke_i_sjo_har_barentswatchs_paastand():
 
 
 def test_uker_uten_tall_utenfor_tellingen_er_ikke_brakklagt():
-    """16c, tillegg 6: «Uten tall» under grafen spør den samme regelen.
+    """16c, tillegg 6: «Uker uten tall» under grafen spør den samme regelen.
 
     MÅLT 26.11.2026 på et delbygg av 40a679a mot tidsaksen: «N brakklagt»
     sto på 1 000 sider. På 51 var noen av ukene utenfor tellingen (12 303
     av 290 928 uker), og på 12 var alle det, ved siden av «Lusetellingen
-    gjelder ikke anlegget i 774 av 774 uker»."""
+    gjelder ikke anlegget i 774 av 774 uker».
+
+    ORDENE ER LESERENS fra R1c (03.12.2026): «Uker uten tall» og «ikke
+    rapportert», der det sto «Uten tall» og «uforklart»."""
     serie = _uker(0.1, None, None, None, None, 0.2, brakk=(1, 2, 3))
     serie[2].update(er_landbasert="True")
     serie[3].update(er_slaktemerd="True")
@@ -134,8 +137,9 @@ def test_uker_uten_tall_utenfor_tellingen_er_ikke_brakklagt():
             g["hull_uforklart"]) == (4, 1, 2, 1)
     assert g["brakklagt"] == 1
     side = " ".join(_side(lus_serie=serie, lusegraf=g).split())
-    assert ('<dt>Uten tall</dt><dd>4 <span class="fakta-etikett">1 brakklagt, '
-            '2 utenfor lusetellingen, 1 uforklart</span></dd>') in side
+    assert ('<dt>Uker uten tall</dt><dd>4 <span class="fakta-etikett">1 brakklagt, '
+            '2 utenfor lusetellingen, 1 ikke rapportert</span></dd>') in side
+    assert "uforklart" not in side
 
 
 def test_et_anlegg_utenfor_tellingen_har_ingen_brakklagte_uker_under_grafen():
@@ -147,7 +151,7 @@ def test_et_anlegg_utenfor_tellingen_har_ingen_brakklagte_uker_under_grafen():
     assert (g["hull_forklart"], g["hull_utenfor"], g["hull_uforklart"]) == (0, 3, 0)
     assert g["brakklagt"] == 0
     side = " ".join(_side(lus_serie=serie, lusegraf=g).split())
-    assert ('<dt>Uten tall</dt><dd>3 <span class="fakta-etikett">3 utenfor '
+    assert ('<dt>Uker uten tall</dt><dd>3 <span class="fakta-etikett">3 utenfor '
             'lusetellingen</span></dd>') in side
     assert "brakklagt</span></dd>" not in side
 
@@ -157,8 +161,8 @@ def test_i_sjo_staar_uten_tall_som_for():
     g = nettsted.lusegraf(serie)
     assert (g["hull_forklart"], g["hull_utenfor"], g["hull_uforklart"]) == (2, 0, 1)
     side = " ".join(_side(lus_serie=serie, lusegraf=g).split())
-    assert ('<dt>Uten tall</dt><dd>3 <span class="fakta-etikett">2 brakklagt, '
-            '1 uforklart</span></dd>') in side
+    assert ('<dt>Uker uten tall</dt><dd>3 <span class="fakta-etikett">2 brakklagt, '
+            '1 ikke rapportert</span></dd>') in side
 
 
 def test_tidsaksens_rad_sier_selv_om_uka_er_utenfor():

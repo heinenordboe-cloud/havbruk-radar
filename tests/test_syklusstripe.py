@@ -324,11 +324,17 @@ def test_behandling_tegnes_ikke_etter_at_kilden_sluttet_aa_fylle_feltet():
 
 def test_forklaringen_har_kilde_og_dato_for_hvert_felt():
     """16c 1e. Kilden er den som oppgir feltet, og datoen den siste uka
-    feltet har en verdi. Drift er kildens vurdering («trolig uten fisk»)."""
+    feltet har en verdi. Drift er kildens vurdering, og teksten sier hva
+    den bygger på: ingen luserapport på fire uker eller mer (R1c)."""
     s = _stripe(_uker((6, "fisk")))
     f = {x["felt"]: x for x in s["forklaring"]}
     assert list(f) == ["lus", "grunn", "behandling"]
-    assert f["grunn"]["nivaa"] == "vurdert" and "trolig uten fisk" in f["grunn"]["tekst"]
+    assert f["grunn"]["nivaa"] == "vurdert"
+    assert f["grunn"]["tekst"] == ("Brakklagt er BarentsWatchs vurdering: anlegget "
+                                   "har ikke rapportert lus på fire uker eller mer.")
+    assert f["grunn"]["mer"] == ["I drift er de andre ukene i tellingen."]
+    assert all(len(linje) <= publiseringsvakt.AVSNITTSGRENSE
+               for x in s["forklaring"] for linje in x.get("mer", []))
     assert f["grunn"]["herkomst"]["gjelder"] == f["lus"]["herkomst"]["gjelder"] == "2012-02-06"
     assert f["lus"]["herkomst"]["kilde"] == "sjotemperatur"
     assert all(len(x["tekst"]) <= publiseringsvakt.AVSNITTSGRENSE for x in s["forklaring"])
@@ -1076,23 +1082,30 @@ def test_uker_i_drift_paa_siden_er_lopet_i_tidsaksen(stripelaget, per_lokalitet)
     assert drift > 300 and brakk > 200 and uten > 500, (drift, brakk, uten)
 
 
-UTEN_TALL = re.compile(r'<dt>Uten tall</dt><dd>([^<]*)(?:<span class="fakta-etikett">([^<]*)</span>)?')
-HULLORD = re.compile(r"([\d ]+) (brakklagt|utenfor lusetellingen|uforklart)")
+UTEN_TALL = re.compile(r'<dt>Uker uten tall</dt><dd>([^<]*)(?:<span class="fakta-etikett">([^<]*)</span>)?')
+HULLORD = re.compile(r"([\d ]+) (brakklagt|utenfor lusetellingen|ikke rapportert)")
 
 
 @trenger_bygg
 def test_uten_tall_under_grafen_er_tidsaksens_brakk_og_utenfor(per_lokalitet):
-    """16c, tillegg 6: «Uten tall» under grafen sier «brakklagt» om ukene
-    tidsaksen fører som brakk, og «utenfor lusetellingen» om ukene den
-    fører utenfor. Hver side med graf, og delene summerer til tallet.
+    """16c, tillegg 6: «Uker uten tall» under grafen sier «brakklagt» om
+    ukene tidsaksen fører som brakk, og «utenfor lusetellingen» om ukene
+    den fører utenfor. Hver side med graf, og delene summerer til tallet.
 
     MÅLT 26.11.2026 på et delbygg av 40a679a: «N brakklagt» på 1 000 sider,
     og på 51 av dem var noen av ukene utenfor tellingen (12 på alle).
+
+    R1c (03.12.2026): etiketten er «Uker uten tall», og resten heter «ikke
+    rapportert», ikke «uforklart». MÅLT i lusetallene 2012–2026:
+    `lus_er_rapportert` er usann i 22 607 av de 22 607 ukene uten tall som
+    verken er brakklagt eller utenfor tellingen. Ordet sto på 926 sider.
     """
-    feil, sider, med_utenfor = [], 0, 0
+    feil, sider, med_utenfor, med_rest = [], 0, 0, 0
     for fil in _lokalitetssider():
         loknr = fil.parent.name
-        m = UTEN_TALL.search(" ".join(fil.read_text(encoding="utf-8").split()))
+        side = " ".join(fil.read_text(encoding="utf-8").split())
+        assert "<dt>Uten tall</dt>" not in side and "uforklart" not in side, loknr
+        m = UTEN_TALL.search(side)
         if not m:
             continue
         sider += 1
@@ -1105,5 +1118,7 @@ def test_uten_tall_under_grafen_er_tidsaksens_brakk_og_utenfor(per_lokalitet):
                 or sum(vist.values()) != i_alt:
             feil.append((loknr, i_alt, vist, ventet))
         med_utenfor += bool(vist.get("utenfor lusetellingen"))
+        med_rest += bool(vist.get("ikke rapportert"))
     assert not feil, f"{len(feil)} av {sider} sider: {feil[:4]}"
-    assert sider > 900 and med_utenfor > 10, (sider, med_utenfor)
+    assert sider > 900 and med_utenfor > 10 and med_rest > 800, \
+        (sider, med_utenfor, med_rest)

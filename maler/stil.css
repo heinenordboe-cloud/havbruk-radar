@@ -2521,9 +2521,19 @@ figcaption {
   color: var(--ink-dempet);
 }
 
+/* «BarentsWatchs vurdering» er en lenke til forklaringen (R1c). Den står
+   i linjas egen grå med strek under: den er en del av herkomsten, ikke
+   et navn i en setning. */
+.herkomst a,
+.herkomst a:visited { color: inherit; }
+.herkomst a:hover { color: var(--rust-moerk); }
+
 /* TO KILDER UENIGE OM SAMME UKE. Begge står; markeringen er bare et ord,
    ikke en farge som må leses. */
 .uenige { display: block; margin-block-start: var(--rom-4); font-size: var(--tekst-xs); }
+/* I tilstanden er den en egen <dd> under fiskens, og `.fakta dd` setter
+   marg og størrelse med høyere vekt. */
+.fakta dd.uenige { margin-block-start: var(--rom-4); font-size: var(--tekst-xs); }
 td .uenige, .uenige strong { color: var(--rust-moerk); }
 strong.uenige { display: inline; }
 
@@ -2633,11 +2643,9 @@ strong.uenige { display: inline; }
    toppen er. */
 .tidsakse li:first-child .tidsakse-punkt { background: var(--rust); }
 
-/* Første øyeblikksbilde sier hvor loggen BEGYNNER: åpen ring. */
-.tidsakse-forste .tidsakse-punkt {
-  background: var(--papir);
-  box-shadow: inset 0 0 0 1.5px var(--ink-dempet);
-}
+/* DAGEN VI BEGYNTE står i overskriften fra R1c (03.12.2026), ikke som en
+   post med åpen ring nederst i lista. Hver kilde med sin dato står bak
+   et klikk under lista, se `.dekningsliste`. */
 
 .tidsakse-topp {
   display: flex;
@@ -2665,13 +2673,22 @@ strong.uenige { display: inline; }
   font-size: 0.9375rem;
 }
 
-.tidsakse-forste .tidsakse-verdi {
+/* NÅR VI BEGYNTE Å FØLGE HVER KILDE, bak et klikk under tidslinja: én
+   kort linje per kilde, dempet og i liten skrift. */
+.dekningsliste {
+  margin: 0 0 var(--rom-16);
+  padding: 0;
+  list-style: none;
   font-size: var(--tekst-s);
   color: var(--ink-dempet);
 }
 
+/* LINJA UNDER KLIKKET får luft over, så «Lusetall og temperatur regnes
+   ikke som endringer» ikke leses som en del av det lukkede klikket. */
+.dekning-fra + .etikettlinje { margin-block-start: var(--rom-16); }
+
 /* FELT UNDER AVKLARING MED KILDEN, i raden det gjelder (SD2): to korte
-   avsnitt under verdien, i samme dempede størrelse som en forste-post.
+   avsnitt under verdien, dempet og i liten skrift.
    Se `nettsted._med_avklaring()`. */
 .tidsakse-avklaring {
   margin: var(--rom-4) 0 0;

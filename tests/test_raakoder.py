@@ -345,6 +345,8 @@ FORMER = {
 # da skal det ut.
 UNNTAK = {
     "BarentsWatch": "navnet på kilden, slik den skriver det selv",
+    "BarentsWatchs": "samme navn i genitiv: «BarentsWatchs vurdering» ved "
+                     "brakklagt på lokalitetssidene (R1c punkt 8)",
     "NLOD": "Norsk lisens for offentlige data, lisensens eget kortnavn",
     "JSON": "filformatet, i nedlastingsknappene på ukesidene",
     "JavaScript": "teknikken søket trenger, i linja på /sok/ som sier hva "
