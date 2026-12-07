@@ -1378,7 +1378,7 @@
        leser den. Se 2026-09-16-url-struktur.md punkt 3. #}
     <p class="siterbar" id="siterbar">Kystloggen ({{ lok.siter.aar }}).
       <i>{{ lok.tittelnavn }}, lokalitet {{ lok.loknr }}.</i>
-      Øyeblikksbilde {{ lok.siter.uke }}, {{ lok.siter.dato }},
+      {{ lok.siter.uke[:1]|upper }}{{ lok.siter.uke[1:] }}, {{ lok.siter.dato }},
       sjekksum {{ lok.siter.sjekksum[:8] }}…{{ lok.siter.sjekksum[-4:] }}.
       {{ lok.siter.url }}</p>
   </div>

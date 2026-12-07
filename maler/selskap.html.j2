@@ -132,7 +132,10 @@
 <section class="ark seksjon" id="endringer-selskap" aria-labelledby="endr-tittel">
   <div class="seksjonshode">
     <div>
-      <p class="etikett">Observert av Kystloggen</p>
+      {#- «OBSERVERT AV KYSTLOGGEN» sto over overskriften til R1c
+          (07.12.2026). Tabelltittelen under sier fra når, kolonnen
+          «Observert» sier at datoen er vår, og linja under tabellen lenker
+          til forklaringen. #}
       <h2 id="endr-tittel">Vesentlige endringer</h2>
     </div>
   </div>
@@ -502,7 +505,7 @@
     <p class="siterbar" id="siterbar">Kystloggen ({{ sel.siter.aar }}).
       <i>{{ sel.navn|selskapsnavn or sel.orgnr }}, organisasjonsnummer
       {{ sel.orgnr }}.</i>
-      Øyeblikksbilde {{ sel.siter.uke }}, {{ sel.siter.dato }},
+      {{ sel.siter.uke[:1]|upper }}{{ sel.siter.uke[1:] }}, {{ sel.siter.dato }},
       sjekksum {{ sel.siter.sjekksum[:8] }}…{{ sel.siter.sjekksum[-4:] }}.
       {{ sel.siter.url }}</p>
     <p class="siterboks-note">Sjekksummen gjelder tillatelsesregisteret.</p>

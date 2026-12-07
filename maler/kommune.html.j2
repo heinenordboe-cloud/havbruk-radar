@@ -43,7 +43,7 @@
 <dl class="nokkeltall"{{ merke(k.paastand, "regnet") }}>
   <div>
     <dd data-felt="andel">{{ k.andel }}</dd>
-    <dt>av nøkkelen <time datetime="{{ d.maaledato }}">{{ d.maaledato|kortdato }}</time></dt>
+    <dt>av fordelingsnøkkelen <time datetime="{{ d.maaledato }}">{{ d.maaledato|kortdato }}</time></dt>
   </div>
   <div>
     <dd class="nokkeltall-liten" data-felt="mtb">{{ k.mtb }}</dd>
@@ -60,7 +60,7 @@
 </dl>
 <p class="sidehode-note">Laks, ørret og regnbueørret i sjø
   <span class="herkomst">{{ k.paastand.kort }} · <time datetime="{{ d.for }}">{{ d.for|kortdato }}</time>
-  og <time datetime="{{ d.etter }}">{{ d.etter|kortdato }}</time> · regnet</span></p>
+  og <time datetime="{{ d.etter }}">{{ d.etter|kortdato }}</time> · regnet ut av oss</span></p>
 
 {# HOLDT UTE HER, MED HOS FISKERIDIREKTORATET: lokaliteter filteret holder
    ute, men som sto på Fiskeridirektoratets liste i 2024 og 2025. Bare
@@ -83,7 +83,7 @@
     <dd>Fiskeridirektoratet tok dem med i {{ m.aar|join(" og ") }}.
       <span class="herkomst">Fiskeridir. · {% for x in m.lister %}<time datetime="{{ x }}">{{ x|kortdato }}</time>{% if not loop.last %} og {% endif %}{% endfor %}</span></dd>
     <dd>Med dem blir andelen {% if m.url %}<a href="{{ m.url }}">{{ m.andel }}</a>{% else %}{{ m.andel }}{% endif %}.
-      <span class="herkomst">Fiskeridir. · <time datetime="{{ d.for }}">{{ d.for|kortdato }}</time> · regnet</span></dd>
+      <span class="herkomst">Fiskeridir. · <time datetime="{{ d.for }}">{{ d.for|kortdato }}</time> · regnet ut av oss</span></dd>
   </div>
 </dl>
 {% endif %}
@@ -124,7 +124,7 @@
 </ul>
 </div>
 
-<aside class="spalte-marg" aria-label="Forseglingen og beviset">
+<aside class="spalte-marg" aria-label="De låste anslagene og beviset">
 {% include "kommune-segl.html.j2" %}
 {% include "kommune-bevis.html.j2" %}
 </aside>

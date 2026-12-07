@@ -165,7 +165,11 @@ def test_oversikten_har_aapne_foerst_og_bommen_der_datoen_setter_den(konstruert)
     tekst = _tekst(_main(side))
     assert ("Neste fasit 11.01.2027 · Brakklegging per produksjonsområde, uke 48, 2026 · "
             "13 påstander") in tekst
-    assert "Brakklegging per produksjonsområde: 2 av 12 uker har fått svar." in tekst
+    # HVA 12 ER (R1c, 07.12.2026): ukene som må ha fått svar før trefflista
+    # sier om anslagene slår referansene (`skaar_anslag.MIN_UKER_DOM`).
+    assert ("Brakklegging per produksjonsområde: 2 uker har fått svar. Etter 12 sier vi "
+            "hvor godt anslagene treffer.") in tekst
+    assert "av 12 uker" not in tekst
     # Typen på prøve står nederst, merket, og etter påstandene som har fått
     # svar. Ordene er leserens (R1c, 03.12.2026): «avgjort», «prøvetype»,
     # «forseglet» og «skåres ikke» står ikke i teksten utenfor «Kontroller
@@ -253,7 +257,8 @@ def test_typesiden_har_aapne_uker_foerst_og_saa_etter_aapningsdato(konstruert):
                       type_) == [
         "uke-2026-48", "uke-2026-46", "uke-2026-47"]
     tekst = _tekst(_main(type_))
-    assert "2 av 12 uker har fått svar. 26 har fått svar: 13 traff, 13 bom." in tekst
+    assert ("2 uker har fått svar. Etter 12 sier vi hvor godt anslagene treffer. "
+            "26 har fått svar: 13 traff, 13 bom.") in tekst
     # Den åpne uka har ingen statuskolonne: tretten «Åpen» er én
     # forklaring gjentatt per rad.
     assert "<th scope=\"col\">Status</th>" not in type_.split('id="uke-2026-46"')[0]

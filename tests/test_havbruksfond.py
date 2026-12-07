@@ -500,7 +500,8 @@ def _main(side: str) -> str:
     return re.search(r"<main\b.*?</main>", side, re.S).group(0)
 
 
-LINJA = ("Anslagene ble forseglet før fordelingen, 12.10.2026 og 09.11.2026. "
+# «Låst», ikke «forseglet», fra R1c (07.12.2026).
+LINJA = ("Anslagene ble låst før fordelingen, 12.10.2026 og 09.11.2026. "
          "Se anslagene og hvordan du sjekker dem.")
 
 
@@ -597,7 +598,7 @@ def test_tromso_viser_de_to_lokalitetene_med_kilde_og_ingen_andre():
         "Fiskeridir. · 02.09.2026",
         "Fiskeridirektoratet tok dem med i 2024 og 2025. "
         "Fiskeridir. · 01.09.2024 og 01.09.2025",
-        "Med dem blir andelen 1,5475 %. Fiskeridir. · 31.08.2026 · regnet"]
+        "Med dem blir andelen 1,5475 %. Fiskeridir. · 31.08.2026 · regnet ut av oss"]
     assert all(len(x) <= 110 for x in dd)
     andel = re.search(r'<a href="([^"]+)">1,5475', blokk.group(0))
     assert andel and andel.group(1) == "/fasiten/havbruksfondet-2026/#forseglet-2026-11-09"

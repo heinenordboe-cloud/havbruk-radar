@@ -443,7 +443,10 @@
          aria-labelledby="endr-tittel">
   <div class="seksjonshode">
     <div>
-      <p class="etikett">Observert av Kystloggen</p>
+      {#- «OBSERVERT AV KYSTLOGGEN» sto over overskriften til R1c
+          (07.12.2026). Den første tabellen er fargevedtakene, som er
+          forskriftens og ikke noe vi har observert. Den andre sier selv
+          at datoen er når vi så endringen. #}
       <h2 id="endr-tittel">Endringer</h2>
     </div>
   </div>
@@ -704,7 +707,7 @@
     </div>
     <p class="siterbar" id="siterbar">Kystloggen ({{ po.siter.aar }}).
       <i>Produksjonsområde {{ po.nr }} {{ po.navn }}.</i>
-      Øyeblikksbilde {{ po.siter.uke }}, {{ po.siter.dato }},
+      {{ po.siter.uke[:1]|upper }}{{ po.siter.uke[1:] }}, {{ po.siter.dato }},
       sjekksum {{ po.siter.sjekksum[:8] }}…{{ po.siter.sjekksum[-4:] }}.
       {{ po.siter.url }}</p>
     <p class="siterboks-note">Sjekksummen gjelder Akvakulturregisteret.</p>

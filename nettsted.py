@@ -11274,8 +11274,15 @@ def _maskintyper(f: dict, felles: Felles | None) -> list[dict]:
             "provetype": provetype, "kilder": meta["kilder"],
             "ingress": meta["ingress"],
             "grupper": grupper,
-            # «N av 12 uker har fått svar» til det er 12, så dommen (1b).
-            "uker_vist": (f"{avgjorte_uker} av {min_uker} uker har fått svar"
+            # «N UKER HAR FÅTT SVAR. ETTER 12 SIER VI HVOR GODT ANSLAGENE
+            # TREFFER» til det er 12, så dommen (1b). Til R1c (07.12.2026)
+            # sto «0 av 12 uker har fått svar» under en tabell med fire
+            # uker, og ingenting sa hva 12 var. Det er
+            # `skaar_anslag.MIN_UKER_DOM`: så mange uker må ha fått svar
+            # før trefflista sier om anslagene slår referansene.
+            "uker_vist": (f"{avgjorte_uker} {'uke' if avgjorte_uker == 1 else 'uker'} "
+                          f"har fått svar. Etter {min_uker} sier vi hvor godt "
+                          "anslagene treffer"
                           if avgjorte_uker < min_uker else
                           f"{avgjorte_uker} uker har fått svar, {liste.get('dom', '')}"),
             "avgjorte_uker": avgjorte_uker, "min_uker": min_uker,
