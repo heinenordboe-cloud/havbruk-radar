@@ -166,6 +166,14 @@ def test_ingen_side_hentes_fra_lovdata():
     assert not any("lovdata" in url for url in ark.SIDER.values())
 
 
+def test_ingen_side_hentes_fra_oceanspace():
+    """Kyst.no-vilkårene er tatt ut fra 07.12.2026: Oceanspace Media svarte
+    03.12 med en bot-vegg, og vi går ikke rundt den. Verken parten eller
+    adressen, heller ikke via en arkivtjeneste."""
+    assert "kyst" not in ark.SIDER and "kyst" not in ark.KJENNETEGN
+    assert not any("oceanspace" in url for url in ark.SIDER.values())
+
+
 def test_uten_kjennetegnet_gaar_kroppen_i_karantene(arkiv, monkeypatch):
     _sider(monkeypatch, lambda url: (SIDE, ""))
     ark.main(["--dato", "2026-10-06"])

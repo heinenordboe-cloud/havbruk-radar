@@ -99,12 +99,18 @@ SIDER = {
              "cf16c4a384162756a63ab26c9380e000"),
     # Bransjemedia, kandidat c. Arkivert fordi de er grunnen til at RSS-
     # fangsten IKKE bygges: Fiskeribladet og Intrafish krever avtale for
-    # «skraping, crawling, indeksering, tekst/datautvinning», og Kyst.no
-    # har bare abonnementsvilkår. iLaks har ingen vilkårsside å arkivere.
+    # «skraping, crawling, indeksering, tekst/datautvinning». iLaks har
+    # ingen vilkårsside å arkivere.
+    #
+    # `kyst` (Oceanspace Medias abonnementsvilkår for Kyst.no) til
+    # 03.12.2026. Den dagen svarte sida med en bot-vegg, «Are we human?»,
+    # en proof-of-work-sjekk fra Labrador (2 101 B, sha256 c3d71229…), og
+    # kroppen gikk i karantene. Den er kvittert avvist: utgiveren stenger
+    # automatisk henting, og vi går ikke rundt veggen — ikke via Wayback,
+    # ikke med en annen user-agent. Kroppene i `vilkar-kyst/` står, den
+    # siste fra 08.11.2026 (LISENSKJEDE.md, raden for bransjemedia).
     "fiskeribladet": "https://www.fiskeribladet.no/vilkar",
     "intrafish": "https://www.intrafish.no/vilkar",
-    "kyst": ("https://www.oceanspacemedia.com/"
-             "oceanspace-media-generelle-abonnementsvilkar/1583266"),
     # Fra 08.11.2026 (økt 4e, R4 punkt 1): vilkårene for arkivmappene som
     # sto uten rad i LISENSKJEDE.md (mappetabellen der).
     #
@@ -173,12 +179,10 @@ KJENNETEGN = {
     # Fra 03.11.2026, målt i den synlige teksten på sidene slik de ble
     # hentet den dagen (docs/MALING-NYE-KILDER.md, c og e). NMDC: lisensen
     # utgivelsesvakten hviler på. Fiskeribladet og Intrafish: ordet i
-    # forbudet som er grunnen til at RSS-fangsten ikke bygges. Kyst.no:
-    # utgiveren, fordi sida ikke sier noe om gjenbruk å kjenne den igjen på.
+    # forbudet som er grunnen til at RSS-fangsten ikke bygges.
     "nmdc": "CC BY 4.0",
     "fiskeribladet": "datautvinning",
     "intrafish": "datamining",
-    "kyst": "Oceanspace Media",
     # Fra 08.11.2026, målt i kroppene hentet den dagen. Kystverket: lisensen.
     # regjeringen.no: sidas tittel. NVA: lisensverdien selv, «Generelle
     # bruksvilkår». Skifter en rapport lisens, skal det SES før kroppen blir

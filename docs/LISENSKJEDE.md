@@ -105,7 +105,7 @@ ikke rett fra arkivet.
 | `lusetall-innkomst-v2` (fangst, `arkiver_luseinnkomst.py --v2`) | NLOD | samme som `lusetall`, arkivert i `vilkar-barentswatch/`; spesifikasjonen har ingen `info.license` | som `lusetall` | **ja, uttrykkelig** | 03.11.2026 |
 | `utgivelse-regomr` (vakt, `utgivelsesvakt.py`) | **CC BY 4.0** | NMDCs landingsside, arkivert i `vilkar-nmdc/` fra 03.11.2026 | som `reguleringsomraader`, merknad D | **ja** | 03.11.2026 |
 | bransjemedia: Fiskeribladet, Intrafish (ikke fanget) | **fangst krever avtale** | `/vilkar` på hvert nettsted, arkivert i `vilkar-fiskeribladet/` og `vilkar-intrafish/` | — | **nei** uten avtale: «skraping, crawling, indeksering, tekst/datautvinning» krever gyldig avtale | 03.11.2026 |
-| bransjemedia: Kyst.no, iLaks (ikke fanget) | **UBELAGT** | Kyst.no: bare Oceanspace Medias abonnementsvilkår, arkivert i `vilkar-kyst/`; iLaks: ingen vilkårsside funnet | — | **ukjent** | 03.11.2026 (søkt) |
+| bransjemedia: Kyst.no, iLaks (ikke fanget) | **UBELAGT** | Kyst.no: bare Oceanspace Medias abonnementsvilkår, arkivert i `vilkar-kyst/`. **Bot-vegg fra 03.12.2026** (Labrador proof-of-work, «Are we human?»): utgiveren stenger automatisk henting, kroppen er kvittert avvist i `vilkar-kyst/karantene/`, og sida hentes ikke lenger. Siste arkiverte kopi 08.11.2026. iLaks: ingen vilkårsside funnet | — | **ukjent** | 03.11.2026 (søkt) |
 
 ---
 
