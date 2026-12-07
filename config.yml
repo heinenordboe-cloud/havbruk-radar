@@ -496,3 +496,22 @@ kjente_funn:
       hendelser til 30.11.2026 (klasse B, data/arkiv/maling-romming/).
     sak: "e-post til Fiskeridirektoratet 01.12.2026"
     til: "2027-01-11"
+
+# FEILPRØVE FOR VARSELET (CLAUDE.md §8, krav 3). Fra 07.12.2026.
+#
+# På en dato i `delvis` ender en kjøring av samle.yml som er startet FOR
+# HÅND (workflow_dispatch) DELVIS med vilje: run.py skriver
+# «::warning::KREVER TILSYN: feilprøve …», setter tilsyn=true og
+# returnerer FØR noe hentes eller skrives. varsel.py åpner da issuen
+# «Innsamlingen trenger tilsyn» med @, slik en ekte DELVIS gjør. Neste
+# kjøring som samler inn og ender helt grønn, lukker den uten kommentar.
+#
+# Planlagte kjøringer (schedule) røres aldri, og datoen utløper av seg
+# selv: en bryter uten dato ville stått her om et halvt år, og da står
+# den i cron-jobben. Lista er tom når ingen prøve er planlagt.
+#
+# MERK: samle.yml sender signal til HEARTBEAT_URL når `tilsyn` er satt,
+# også for feilprøven. Uteblir ukas ekte innsamling, ser tilsynet det
+# likevel (ukentlige_uten_ukas_snapshot i datarepoets tilsyn.py).
+feilprove:
+  delvis: ["2026-12-07", "2026-12-08"]

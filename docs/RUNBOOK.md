@@ -188,6 +188,69 @@ steg i `samle.yml`. Den lukkes av seg selv når en kjøring som faktisk
 samlet inn ender helt grønn. Tirsdagens gjenkjøring i en frisk uke rører
 den ikke. Lukker du den for hånd, åpnes en ny ved neste DELVIS kjøring.
 
+### Suksess gir ingen e-post (fra 07.12.2026)
+
+Ingen kommentar, @ eller ny issue når noe går bra eller løser seg. En
+issue lukkes UTEN kommentar (før: «Helt grønn igjen: … Lukker.»), og en
+automatisk utlegging åpner ingen issue (før: en @-kommentar i
+«Automatisk publisert», #16, for hver utlegging). Suksess står i
+`docs/publiseringslogg.tsv` i datarepoet og i kjøringens logg, der
+`varsel.py` skriver ukas tall og tilbakerullingskommandoen.
+
+Det som trenger deg, gir e-post som før: en DELVIS eller rød innsamling
+(issue med @), en kropp i karantene og stillhet (tilsynet rødt), en rød
+planlagt fangst, en automatisk utlegging som stoppet på a–d, og en
+tilbakerulling.
+
+**En vanlig uke nå**: mandagens innsamling, bygg og utlegging går, og
+tirsdagens gjenkjøring finner alt hentet. Det gir ingen issue, ingen
+kommentar og ingen rød kjøring. Healthchecks sender en «up»-e-post når
+en sjekk som var «down», får signal igjen; den er en suksess-e-post, og
+den slås av i Healthchecks, ikke her (*ikke prøvd herfra*).
+
+### Hvilke e-poster GitHub sender (lest 07.12.2026)
+
+Fra GitHubs egen dokumentasjon. Der den tier, står det at den tier.
+
+- **Følger du repoet**, abonnerer du på aktiviteten i det: «When you
+  watch a repository, you're subscribing to updates for activity in that
+  repository.» ([About notifications](https://docs.github.com/en/account-and-profile/managing-subscriptions-and-notifications-on-github/setting-up-notifications/about-notifications))
+- **Uten å følge** får du varsel når du nevnes med @, når du har kommentert
+  eller opprettet tråden, og når du endret tilstanden på den (samme side,
+  «default subscriptions»). Derfor står @ først i hver problemtekst fra
+  `varsel.py`: varselet hviler da ikke på watch-innstillingen.
+- **«Custom» med «Issues»** gir varsel for oppdateringer på hver issue i
+  repoet, også gamle ([Configuring notifications](https://docs.github.com/en/account-and-profile/managing-subscriptions-and-notifications-on-github/setting-up-notifications/configuring-notifications)).
+- **Kjøringer i Actions**: varsel når kjøringer du har utløst er ferdige,
+  også vellykkede, med valget å bare få dem for feilede («Only notify for
+  failed workflows», under System → Actions). En PLANLAGT workflow
+  varsler den som opprettet den, eller den som sist endret cron-uttrykket
+  eller slo den på igjen ([Notifications for workflow runs](https://docs.github.com/en/actions/monitoring-and-troubleshooting-workflows/monitoring-workflows/notifications-for-workflow-runs)).
+- **Det dokumentasjonen ikke sier**: om en ny issue eller en lukking
+  alene gir e-post til den som følger repoet; om en kjøring startet av
+  `github-actions[bot]` (bygg.yml → Publiser) varsler noen; og om egne
+  handlinger gir e-post som standard (innstillingen «Your own updates»
+  finnes, standardverdien er ikke oppgitt). Tellingen 19.11–03.12 (V1
+  punkt 5) regner lukkinger som e-post og Publiser-kjøringene som
+  uavklart.
+
+### Feilprøven for varselet (CLAUDE.md §8, krav 3)
+
+`feilprove.delvis` i `config.yml` er en liste med datoer (UTC). På en
+slik dato ender en kjøring av `samle.yml` som er startet FOR HÅND, DELVIS
+med vilje: `run.py` henter og skriver ingenting, og `varsel.py` åpner
+«Innsamlingen trenger tilsyn» med @. Planlagte kjøringer røres aldri.
+Neste kjøring som samler inn og ender helt grønn, lukker issuen uten
+kommentar — det er den andre halvdelen av prøven.
+
+```bash
+gh workflow run samle.yml -R heinenordboe-cloud/havbruk-radar-data
+```
+
+Kjøringen sender signal til `HEARTBEAT_URL` som en vanlig innsamling.
+Uteblir ukas ekte innsamling, sier tilsynet det onsdag likevel.
+Skriv utfallet i `feilprove` for `samle.yml` i datarepoets `jobber.yml`.
+
 ### Overvåking utenfra: `HEARTBEAT_URL`
 
 Alle andre vakter kjører på GitHub. Blir Actions slått av, kontoen låst
@@ -536,10 +599,22 @@ commit, Actions påslått). Til den gjør det, holder vilkår a aldri, og
 hver uke venter på «ja». Uke 45 ville stoppet også med det nye vilkåret,
 på «har ikke kjørt».
 
-**Går bygget ut**, kommer issuen «Automatisk publisert» med ukas tall,
+**Går bygget ut**, står det i publiseringsloggen, og ukas tall,
 kvitteringen og kommandoen som ruller tilbake til utrullingen som var
-ute før — med Cloudflares `deployment_id`, ikke et run_id. Se
-«Tilbakerulling» under.
+ute før — med Cloudflares `deployment_id`, ikke et run_id — står i
+loggen til Publiser-kjøringen. Fra 07.12.2026 åpnes ingen issue og
+skrives ingen kommentar (se «Suksess gir ingen e-post»). Til da kom
+issuen «Automatisk publisert». Se «Tilbakerulling» under.
+
+**Én utlegging per uke fra den automatiske kjeden** (fra 07.12.2026).
+Et bygg startet av innsamlingen (`startet` i kvitteringen er
+`workflow_run`) i en uke som alt har en linje `produksjon` i loggen —
+automatisk eller «ja» — legges ikke ut, spør ikke og er grønt:
+`publiser_ci.py automatisk` svarer `uke_ute=ja`. Uka er dataenes
+(kvitteringens `uke`), ikke kalenderens. Nye data og ny kode går ut med
+neste mandagsbygg. Et bygg du starter for hånd (`workflow_dispatch`),
+vurderes med a–d som før. Virker først når `publiser.yml` leser
+`uke_ute`; utkastet står i `~/kystloggen-utkast/v1/`.
 
 **DELVIS stoppet uke 35–42, ikke alle uker.** Alle åtte ukene 2026-35
 til 2026-42 var DELVIS (MÅLT 13.10.2026; fra uke 37 med «tilsyn: true»).

@@ -76,6 +76,19 @@ def _actions_output(navn: str, verdi: str) -> None:
         f.write(f"{navn}={verdi}\n")
 
 
+def _feilprove_delvis(kjoredato: str) -> bool:
+    """Skal denne kjøringen være en DELVIS laget med vilje?
+
+    Bare når samle.yml er startet for hånd (`GITHUB_EVENT_NAME` er
+    `workflow_dispatch`) OG kjøredatoen står i `feilprove.delvis` i
+    config.yml. Begge, med vilje: datoen alene ville truffet mandagens
+    cron, eventen alene enhver manuell innsamling.
+    """
+    if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
+        return False
+    return kjoredato in (config.get("feilprove.delvis", []) or [])
+
+
 def _hopp_ny_for_uka(hoppet: dict[str, str], kjoredato: str) -> bool:
     """Gir kvitteringen for `hoppet` tilsynet noe det ikke har for ISO-uka?
 
@@ -433,6 +446,20 @@ def main() -> int:
             print(f"::error::Innsamlingen startet ikke: {e}")
             return 1
         print(f"  kode        {sha[:12]}  rent, på origin/main")
+
+    # 1d. FEILPRØVE (CLAUDE.md §8, krav 3). En kjøring startet for hånd på
+    # en dato i `feilprove.delvis` (config.yml) ender DELVIS med vilje, FØR
+    # noe hentes: varselet skal vises å komme uten at et snapshot må merkes
+    # eller en uke røres. Eventen leses av Actions, ikke av klokka; en
+    # planlagt kjøring er aldri en feilprøve.
+    if not args.torrkjor and _feilprove_delvis(kjoredato):
+        print(f"\n  FEILPRØVE {kjoredato}: ingenting hentes eller skrives.")
+        print("::warning::KREVER TILSYN: feilprøve — DELVIS laget med vilje "
+              "(config.yml feilprove.delvis, CLAUDE.md §8 krav 3). Ingen kilde "
+              "er hentet, og ingen fil er skrevet.")
+        _actions_output("tilsyn", "true")
+        _actions_output("mangler", "")
+        return 0
 
     # 2. Hopp over kilder som ble hentet nylig nok
     #

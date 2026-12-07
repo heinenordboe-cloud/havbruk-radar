@@ -5612,3 +5612,65 @@ def test_en_snapshotfil_som_ikke_kan_leses_hentes_paa_nytt(tmp_path, monkeypatch
     (tmp_path / "raw" / "uker").mkdir(parents=True)
     (tmp_path / "raw" / "uker" / "2026-11-09.parquet").write_bytes(b"ikke parquet")
     assert snapshot.helt_skrevet("uker", "2026-11-09") is False
+
+
+# ---- feilprøven (CLAUDE.md §8 krav 3), fra 07.12.2026 ---------------------
+
+def _feilprove(tmp_path, monkeypatch, hendelse, datoer):
+    """run.main() 25.11.2026 med `feilprove.delvis` = datoer og
+    GITHUB_EVENT_NAME = hendelse. Returnerer (kode, utdata, hentet)."""
+    from datetime import datetime, timezone
+
+    import run
+
+    class Frosset(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 25, 19, 0, tzinfo=timezone.utc)
+
+    hentet = []
+    ekte = run.runner.run_all
+
+    def run_all(*a, **k):
+        hentet.append(True)
+        return ekte(*a, **k)
+
+    monkeypatch.setattr(run, "datetime", Frosset)
+    monkeypatch.setattr(run.runner, "run_all", run_all)
+    ekte_get = run.config.get
+    monkeypatch.setattr(run.config, "get", lambda sti, standard=None: (
+        datoer if sti == "feilprove.delvis" else ekte_get(sti, standard)))
+    if hendelse is None:
+        monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    else:
+        monkeypatch.setenv("GITHUB_EVENT_NAME", hendelse)
+    kode, utdata = _kjor_main(tmp_path, monkeypatch, [FalskKilde()], ["run.py"])
+    return kode, utdata, hentet
+
+
+def test_feilproven_ender_delvis_uten_aa_hente_eller_skrive(tmp_path, monkeypatch, capsys):
+    kode, utdata, hentet = _feilprove(tmp_path, monkeypatch, "workflow_dispatch",
+                                      ["2026-11-25"])
+    ut = capsys.readouterr().out
+
+    assert kode == 0
+    assert "tilsyn=true" in utdata and "mangler=\n" in utdata
+    assert "::warning::KREVER TILSYN: feilprøve" in ut
+    assert hentet == []
+    assert not (tmp_path / "health.json").exists()
+    assert not (tmp_path / "siste.txt").exists()
+    assert not (tmp_path / "raw").exists() or not any((tmp_path / "raw").rglob("*"))
+
+
+@pytest.mark.parametrize("hendelse,datoer", [
+    ("schedule", ["2026-11-25"]),            # mandagens cron er aldri en prøve
+    (None, ["2026-11-25"]),                  # lokalt, utenfor Actions
+    ("workflow_dispatch", ["2026-11-24"]),   # datoen er utløpt
+    ("workflow_dispatch", []),               # ingen prøve planlagt
+])
+def test_utenfor_feilproven_samles_det_inn_som_for(tmp_path, monkeypatch, capsys,
+                                                   hendelse, datoer):
+    kode, utdata, hentet = _feilprove(tmp_path, monkeypatch, hendelse, datoer)
+    assert hentet == [True]
+    assert "feilprøve" not in capsys.readouterr().out
+    assert "tilsyn=false" in utdata
