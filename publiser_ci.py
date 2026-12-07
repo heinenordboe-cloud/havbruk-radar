@@ -524,6 +524,51 @@ def vilkar_band(k: dict, band: dict) -> Vilkar:
     return Vilkar("d båndet", True, "; ".join(innenfor))
 
 
+# ÉN UTLEGGING PER UKE FRA DEN AUTOMATISKE KJEDEN (fra 07.12.2026).
+#
+# Kjeden spurte på nytt hver gang main flyttet seg. 18.11 ble uke 47 lagt
+# ut en gang til av tirsdagens gjenkjøring, 11.11 og 25.11 ble Publiser rød
+# med en ny kommentar i en DELVIS-uke, og 02.12 spurte bygget om «ja» for
+# uke 49 på samme DELVIS som Heine svarte på 01.12. Tre av fire var støy:
+# uka var ute, eller spørsmålet var besvart.
+#
+# Har uka alt en linje `produksjon` i publiseringsloggen — automatisk
+# eller «ja», det er samme linje — legges et nytt automatisk bygg av samme
+# uke ikke ut, spør ikke og blir ikke rødt. Nye data og ny kode i den uka
+# går ut med neste mandagsbygg: regelen fra 02.11.2026, «et push er en
+# publisering neste mandag», holder igjen. Mangler uka en utlegging,
+# gjelder vilkårene a–d som før.
+#
+# UKA ER DATAENES, kvitteringens `uke` (`publiser.ukas_maal()`: den
+# ferskeste endringsuka i bygget), ikke kalenderens. Et «ja» mandag
+# ettermiddag på forrige ukes data (07.12.2026: uke 49) skal ikke stenge
+# for mandagens innsamling (uke 50) samme kveld.
+#
+# Bare `produksjon`. En `tilbakerulling` legger ikke ut uka; den setter en
+# eldre utrulling tilbake, og vilkår a holder da ny kode igjen som før.
+#
+# Et «ja» går forbi dette som før: det er bare `automatisk` som spør her.
+
+def uka_ute(k: dict, logg_sti: Path) -> dict | None:
+    """Siste produksjonslinje for kvitteringens uke. None: uka er ikke ute,
+    eller kvitteringen sier ikke hvilken uke den er (da gjelder a–d)."""
+    uke = (k.get("uke") or "").strip()
+    if not uke:
+        return None
+    ute = [r for r in publiser.les_logg(logg_sti)
+           if r.get("miljo") == "produksjon" and r.get("uke") == uke]
+    return ute[-1] if ute else None
+
+
+def tekst_uka_ute(k: dict, linje: dict) -> str:
+    utrulling = (linje.get("deployment_id") or "")[:8] or "uten deployment_id"
+    return (f"uke {k['uke']} ble lagt ut i produksjon "
+            f"{(linje.get('tidspunkt') or '?')[:16].replace('T', ' ')} UTC "
+            f"({utrulling}, kode {(linje.get('kode_commit') or '?')[:12]}). "
+            f"Én utlegging per uke: dette bygget legges ikke ut, og ingen "
+            f"spørres. Nye data og ny kode går ut med neste mandagsbygg.")
+
+
 def vurder(k: dict, logg_sti: Path, datarepo: Path, band: dict) -> list[Vilkar]:
     return [vilkar_kode(k, siste_produksjon(logg_sti)), vilkar_port(k),
             vilkar_delvis(k, datarepo), vilkar_band(k, band)]
@@ -777,8 +822,22 @@ def main(argv: list[str] | None = None) -> int:
               f"committet og pushet")
     elif a.kommando == "automatisk":
         k = les_kvittering(a.kvittering)
-        vilkar = vurder(k, a.datarepo / "docs" / "publiseringslogg.tsv",
-                        a.datarepo, normalbaand())
+        logg_sti = a.datarepo / "docs" / "publiseringslogg.tsv"
+        ute = uka_ute(k, logg_sti)
+        if ute:
+            # Ingen vilkår vurderes: svaret er det samme uansett hva de
+            # sier, og et rødt vilkår her ville vært et spørsmål ingen
+            # trenger å svare på. publiser.yml leser `uke_ute` og lar være
+            # å åpne «stoppet» og å gjøre kjøringen rød.
+            tekst = tekst_uka_ute(k, ute)
+            print(f"  UKA ER UTE  {tekst}")
+            if a.rapport:
+                a.rapport.parent.mkdir(parents=True, exist_ok=True)
+                a.rapport.write_text(f"- ✓ **uka er ute**: {tekst}\n",
+                                     encoding="utf-8")
+            utdata(apen="nei", uke_ute="ja")
+            return 0
+        vilkar = vurder(k, logg_sti, a.datarepo, normalbaand())
         apen = all(v.holder for v in vilkar)
         for v in vilkar:
             print(f"  {'holder ' if v.holder else 'HOLDER IKKE'}  {v.navn}: {v.tekst}")
@@ -786,7 +845,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.rapport:
             a.rapport.parent.mkdir(parents=True, exist_ok=True)
             a.rapport.write_text(vilkaarstekst(vilkar) + "\n", encoding="utf-8")
-        utdata(apen="ja" if apen else "nei")
+        utdata(apen="ja" if apen else "nei", uke_ute="nei")
     elif a.kommando == "i-produksjon":
         c = krev_i_produksjon(a.krev) if a.krev else i_produksjon()
         r = maalet(a.logg, c["id"]) if a.logg else {}

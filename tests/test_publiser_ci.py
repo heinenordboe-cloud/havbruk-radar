@@ -468,7 +468,7 @@ def test_alle_fire_holder_og_doera_er_aapen(repo, tmp_path, monkeypatch):
     rapport = tmp_path / "rapport.md"
     assert publiser_ci.main(["automatisk", "--kvittering", str(k),
                              "--datarepo", str(repo.rot), "--rapport", str(rapport)]) == 0
-    assert ut.read_text() == "apen=ja\n"
+    assert ut.read_text() == "apen=ja\nuke_ute=nei\n"
     assert rapport.read_text().count("✓") == 4
 
 
@@ -493,7 +493,7 @@ def test_ett_vilkar_som_ikke_holder_lukker_doera(repo, tmp_path, monkeypatch, vi
     rapport = tmp_path / "rapport.md"
     publiser_ci.main(["automatisk", "--kvittering", str(k),
                       "--datarepo", str(repo.rot), "--rapport", str(rapport)])
-    assert ut.read_text() == "apen=nei\n"
+    assert ut.read_text() == "apen=nei\nuke_ute=nei\n"
     [linje] = [l for l in rapport.read_text().splitlines() if "✗" in l]
     assert f"**{vilkar} " in linje
 
@@ -512,6 +512,121 @@ def test_kvitteringen_baerer_porten_og_ukas_tall(tmp_path, monkeypatch):
     assert k["port"] == {"ukvitterte": 0, "kvitterte": 2}
     assert k["maal"] == {"endringer": 61, "lokaliteter": 1780}
     assert json.loads((tmp_path / "k" / "kvittering.json").read_text())["maal"] == k["maal"]
+
+
+# ---- én utlegging per uke (V1 punkt 3, fra 07.12.2026) ----------------
+
+# Publiseringsloggen i datarepoet 16.11–07.12.2026, linje for linje
+# (deployment_id kortet til 8 tegn). Hver prøve leser loggen SLIK DEN STO
+# da bygget ble vurdert: forhåndsvisningslinja skrives av bygg.yml rett før
+# publiser.yml starter, så linjene til og med den.
+LOGG_UKE_47_50 = (
+    "2026-11-16T13:47:11.678564+00:00\tforhandsvisning\t288504ad977fe96bbad1c46c9f67790d019d4799\t18c71ccd292b3c6338ede898fb9dbd4e39507837\t2026-47\t\n"
+    "2026-11-16T13:48:33.446809+00:00\tproduksjon\t288504ad977fe96bbad1c46c9f67790d019d4799\t18c71ccd292b3c6338ede898fb9dbd4e39507837\t2026-47\t24a94609\n"
+    "2026-11-18T01:51:24.510670+00:00\tforhandsvisning\t3d3717adc95cfa5d499c69d859aff1950c519329\t5c825fd8d87d574932c5ed2c718d61bf1e009bb0\t2026-47\t\n"
+    "2026-11-18T01:52:34.864426+00:00\tproduksjon\t3d3717adc95cfa5d499c69d859aff1950c519329\t5c825fd8d87d574932c5ed2c718d61bf1e009bb0\t2026-47\tc8980e95\n"
+    "2026-11-23T16:01:50.506193+00:00\tforhandsvisning\t2139c38e5b71646b7f8010e9e3bbb7085a905c86\teb5722b6577cae20f6283dc6f0bfd91c7d5aec4d\t2026-48\t\n"
+    "2026-11-25T03:10:52.705128+00:00\tforhandsvisning\t386fa08de3e3a88df70971505a6431b9d98418d9\t00fdd694f70e313f98fa0bfa4d4358ff87f31963\t2026-48\t\n"
+    "2026-11-26T09:29:49.461579+00:00\tforhandsvisning\t75d71d94c2aa795889ba652a4b205e0775cf7e12\t48b95c303968869b341143ea1cab6817f4049c31\t2026-48\t\n"
+    "2026-11-26T10:50:33.086064+00:00\tproduksjon\t75d71d94c2aa795889ba652a4b205e0775cf7e12\t48b95c303968869b341143ea1cab6817f4049c31\t2026-48\t0ed7ca3f\n"
+    "2026-11-30T16:56:49.005458+00:00\tforhandsvisning\t75d71d94c2aa795889ba652a4b205e0775cf7e12\tcc2669ce9fbb55c6dce0c1fe5561084dad458abc\t2026-49\t\n"
+    "2026-12-01T09:21:52.134990+00:00\tproduksjon\t75d71d94c2aa795889ba652a4b205e0775cf7e12\tcc2669ce9fbb55c6dce0c1fe5561084dad458abc\t2026-49\ta7bc25ed\n"
+    "2026-12-02T15:58:15.454160+00:00\tforhandsvisning\tf967ef56fe111856fac86642e0555c777b2d7859\t260fd922d3c9381b6af045aae717f6c90bb8c983\t2026-49\t\n"
+    "2026-12-03T21:44:27.915935+00:00\tforhandsvisning\t36447e4e14a512e031ff20659810aa6cd8afca8a\t1a03a2df3688a63abdeb20ff1457ab3263343b82\t2026-49\t\n"
+    "2026-12-04T14:59:44.331381+00:00\tproduksjon\t36447e4e14a512e031ff20659810aa6cd8afca8a\t1a03a2df3688a63abdeb20ff1457ab3263343b82\t2026-49\teb49202b\n"
+    "2026-12-07T14:11:22.724626+00:00\tforhandsvisning\te60cbd400db3ffb4dfad251f3786e6bd933ab0cf\t45b8f8d3ab721fa3b23b3b3b2c06918be1f90407\t2026-49\t\n"
+    "2026-12-07T14:50:14.387257+00:00\tproduksjon\te60cbd400db3ffb4dfad251f3786e6bd933ab0cf\t45b8f8d3ab721fa3b23b3b3b2c06918be1f90407\t2026-49\tb99e8690\n"
+)
+
+
+def _loggen_til(datarepo: Path, til: str) -> Path:
+    """Loggen slik den sto da linja som begynner med `til` var den siste."""
+    linjer = LOGG_UKE_47_50.splitlines(keepends=True)
+    [n] = [i for i, l in enumerate(linjer) if l.startswith(til)]
+    (datarepo / "docs").mkdir(parents=True, exist_ok=True)
+    sti = datarepo / "docs" / "publiseringslogg.tsv"
+    sti.write_text("\t".join(publiser.LOGGFELT[:6]) + "\n"
+                   + "".join(linjer[: n + 1]), encoding="utf-8")
+    return sti
+
+
+def _forhandsvisning(til: str) -> dict:
+    """Kvitteringen til bygget bak forhåndsvisningslinja `til`."""
+    [l] = [l for l in LOGG_UKE_47_50.splitlines() if l.startswith(til)]
+    _, miljo, kode, data, uke, _ = l.split("\t")
+    assert miljo == "forhandsvisning"
+    return {"kode_commit": kode, "data_commit": data, "uke": uke, "sha256": "s",
+            "port": {"ukvitterte": 0, "kvitterte": 0},
+            "maal": {"endringer": 61, "lokaliteter": 1780}}
+
+
+def _automatisk(tmp_path, monkeypatch, til: str, vurdert: list) -> tuple[str, str]:
+    """`publiser_ci.py automatisk` for bygget bak `til`. Vilkårene a–d byttes
+    ut med ett som ikke holder (vilkår c, DELVIS, slik uke 48 var), og
+    kallet noteres i `vurdert`."""
+    datarepo = tmp_path / "data-repo"
+    _loggen_til(datarepo, til)
+    k = tmp_path / "kvittering.json"
+    k.write_text(json.dumps(_forhandsvisning(til)), encoding="utf-8")
+    ut, rapport = tmp_path / "output", tmp_path / "vilkar.md"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(ut))
+
+    def vurder(*a):
+        vurdert.append(a[0]["uke"])
+        return [publiser_ci.Vilkar("c delvis", False, "uka er DELVIS")]
+
+    monkeypatch.setattr(publiser_ci, "vurder", vurder)
+    monkeypatch.setattr(publiser_ci, "normalbaand", lambda: BAND)
+    assert publiser_ci.main(["automatisk", "--kvittering", str(k), "--datarepo",
+                             str(datarepo), "--rapport", str(rapport)]) == 0
+    return ut.read_text(), rapport.read_text(encoding="utf-8")
+
+
+def test_reservebygget_02_12_legges_ikke_ut_og_spor_ikke(tmp_path, monkeypatch):
+    """02.12.2026: reserven hentet biomasse etter månedsskiftet (260fd92), og
+    bygget spurte om «ja» for uke 49 på samme DELVIS som var besvart 01.12.
+    Uke 49 var ute (a7bc25ed). Nå: ikke ut, ingen vilkår vurdert, ingen
+    «stoppet» og ikke rødt — `uke_ute=ja` er det publiser.yml leser."""
+    vurdert: list = []
+    ut, rapport = _automatisk(tmp_path, monkeypatch, "2026-12-02T15:58", vurdert)
+
+    assert ut == "apen=nei\nuke_ute=ja\n"
+    assert vurdert == []
+    assert "uke 2026-49 ble lagt ut i produksjon 2026-12-01 09:21 UTC" in rapport
+    assert "a7bc25ed" in rapport and "✗" not in rapport
+
+
+def test_reservebygget_25_11_vurderes_som_for(tmp_path, monkeypatch):
+    """25.11.2026: uke 48 hadde ingen utlegging ennå (den kom 26.11 med «ja»).
+    Da gjelder vilkårene a–d som før, og et som ikke holder gir «stoppet»."""
+    vurdert: list = []
+    ut, rapport = _automatisk(tmp_path, monkeypatch, "2026-11-25T03:10", vurdert)
+
+    assert ut == "apen=nei\nuke_ute=nei\n"
+    assert vurdert == ["2026-48"]
+    assert "**c delvis**" in rapport
+
+
+def test_et_ja_paa_forrige_ukes_data_stenger_ikke_mandagen(tmp_path):
+    """07.12.2026: «ja» kl. 14:50 la ut uke 49 (R1c). Mandagens innsamling
+    samme kveld gir uke 50, og den er ikke ute."""
+    sti = _loggen_til(tmp_path, "2026-12-07T14:50")
+    assert publiser_ci.uka_ute({"uke": "2026-49"}, sti)["deployment_id"] == "b99e8690"
+    assert publiser_ci.uka_ute({"uke": "2026-50"}, sti) is None
+
+
+def test_en_tilbakerulling_er_ikke_en_utlegging_av_uka(tmp_path):
+    sti = tmp_path / "logg.tsv"
+    sti.write_text("tidspunkt\tmiljo\tkode_commit\tdata_commit\tuke\n"
+                   f"2026-11-04T18:48:39+00:00\ttilbakerulling\t{KODE}\td\t2026-45\n",
+                   encoding="utf-8")
+    assert publiser_ci.uka_ute({"uke": "2026-45"}, sti) is None
+
+
+@pytest.mark.parametrize("uke", ["", None])
+def test_uten_uke_i_kvitteringen_gjelder_vilkaarene(tmp_path, uke):
+    sti = _loggen_til(tmp_path, "2026-12-07T14:50")
+    assert publiser_ci.uka_ute({"uke": uke}, sti) is None
 
 
 # ---- tilbakerulling via Cloudflare Pages ------------------------------
