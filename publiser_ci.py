@@ -105,6 +105,11 @@ def bygg(kvittering: Path) -> dict:
         # da holder ikke vilkårene (se `vurder()`).
         "port": {"ukvitterte": 0, "kvitterte": kvitterte},
         "maal": maal,
+        # HVORDAN BYGGET BLE STARTET, lest av Actions selv. `workflow_run`
+        # er den automatiske kjeden (innsamling → bygg), `workflow_dispatch`
+        # et bygg Heine startet for hånd. Bare den første får «uka er ute»
+        # (`uka_ute`). Tom: ikke i Actions, eller ukjent — og da gjelder a–d.
+        "startet": os.environ.get("GITHUB_EVENT_NAME", ""),
     }
     print("\n".join(linjer + sok))
     print(f"\n  {filer} filer, {byte / 1e6:.1f} MB")
@@ -547,11 +552,25 @@ def vilkar_band(k: dict, band: dict) -> Vilkar:
 # Bare `produksjon`. En `tilbakerulling` legger ikke ut uka; den setter en
 # eldre utrulling tilbake, og vilkår a holder da ny kode igjen som før.
 #
+# BARE DEN AUTOMATISKE KJEDEN. Skillet går på hvordan BYGGET ble startet
+# (kvitteringens `startet`, eventen bygg.yml kjørte under), ikke på uka.
+# `workflow_run` er innsamling → bygg, og der gjelder regelen. Et bygg
+# Heine starter for hånd (`workflow_dispatch`) vurderes med a–d og spør
+# ved DELVIS som før, også i en uke som er ute: han startet det fordi han
+# ville ha noe ut. Mangler feltet (bygg fra før 07.12.2026), er det «vet
+# ikke», og da gjelder a–d.
+#
 # Et «ja» går forbi dette som før: det er bare `automatisk` som spør her.
+AUTOMATISK_KJEDE = "workflow_run"
+
 
 def uka_ute(k: dict, logg_sti: Path) -> dict | None:
-    """Siste produksjonslinje for kvitteringens uke. None: uka er ikke ute,
-    eller kvitteringen sier ikke hvilken uke den er (da gjelder a–d)."""
+    """Siste produksjonslinje for kvitteringens uke, når bygget kom fra den
+    automatiske kjeden. None: bygget ble startet for hånd eller på ukjent
+    vis, uka er ikke ute, eller kvitteringen sier ikke hvilken uke den er —
+    i alle tilfellene gjelder a–d."""
+    if k.get("startet") != AUTOMATISK_KJEDE:
+        return None
     uke = (k.get("uke") or "").strip()
     if not uke:
         return None

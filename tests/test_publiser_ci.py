@@ -508,7 +508,9 @@ def test_kvitteringen_baerer_porten_og_ukas_tall(tmp_path, monkeypatch):
         "2026-42", ["  61 endringer"], {"endringer": 61, "lokaliteter": 1780}))
     monkeypatch.setattr(publiser, "krev_sokeindeks", lambda ut, produksjon: [])
     monkeypatch.setattr(publiser, "mappesum", lambda ut: ("s" * 64, 3, 10))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
     k = publiser_ci.bygg(tmp_path / "k" / "kvittering.json")
+    assert k["startet"] == "workflow_run", "eventen Actions kjørte bygget under"
     assert k["port"] == {"ukvitterte": 0, "kvitterte": 2}
     assert k["maal"] == {"endringer": 61, "lokaliteter": 1780}
     assert json.loads((tmp_path / "k" / "kvittering.json").read_text())["maal"] == k["maal"]
@@ -550,6 +552,17 @@ def _loggen_til(datarepo: Path, til: str) -> Path:
     return sti
 
 
+# Eventen hver byggekjøring ble startet under, MÅLT 07.12.2026 med
+# `gh api repos/<datarepo>/actions/runs/<id>` (`.event`). Byggene fra før
+# 07.12 har ikke feltet i kvitteringen; prøvene gir dem det bygg() nå
+# skriver, slik Actions ville satt det.
+STARTET = {
+    "2026-11-25T03:10": "workflow_run",        # 45536630851, reserven
+    "2026-12-02T15:58": "workflow_run",        # 46915612833, reserven
+    "2026-12-07T14:11": "workflow_dispatch",   # 47834769558, R1c for hånd
+}
+
+
 def _forhandsvisning(til: str) -> dict:
     """Kvitteringen til bygget bak forhåndsvisningslinja `til`."""
     [l] = [l for l in LOGG_UKE_47_50.splitlines() if l.startswith(til)]
@@ -557,7 +570,8 @@ def _forhandsvisning(til: str) -> dict:
     assert miljo == "forhandsvisning"
     return {"kode_commit": kode, "data_commit": data, "uke": uke, "sha256": "s",
             "port": {"ukvitterte": 0, "kvitterte": 0},
-            "maal": {"endringer": 61, "lokaliteter": 1780}}
+            "maal": {"endringer": 61, "lokaliteter": 1780},
+            "startet": STARTET[til]}
 
 
 def _automatisk(tmp_path, monkeypatch, til: str, vurdert: list) -> tuple[str, str]:
@@ -607,12 +621,37 @@ def test_reservebygget_25_11_vurderes_som_for(tmp_path, monkeypatch):
     assert "**c delvis**" in rapport
 
 
+def test_bygget_for_haand_07_12_spor_som_for(tmp_path, monkeypatch):
+    """07.12.2026: Heine startet bygget for R1c for hånd (47834769558,
+    workflow_dispatch). Uke 49 var ute fra 04.12 (eb49202b), men et bygg for
+    hånd vurderes med a–d og spør ved DELVIS som før — han startet det fordi
+    han ville ha noe ut."""
+    vurdert: list = []
+    ut, rapport = _automatisk(tmp_path, monkeypatch, "2026-12-07T14:11", vurdert)
+
+    assert ut == "apen=nei\nuke_ute=nei\n"
+    assert vurdert == ["2026-49"]
+    assert "**c delvis**" in rapport and "uka er ute" not in rapport
+
+
+@pytest.mark.parametrize("startet", ["workflow_dispatch", "", None, "push"])
+def test_bare_den_automatiske_kjeden_faar_uka_er_ute(tmp_path, startet):
+    """Uka er ute (04.12), men bygget kom ikke fra innsamling → bygg, eller
+    kvitteringen sier ikke hvordan det ble startet (bygg fra før 07.12):
+    da er det a–d, aldri stillhet."""
+    sti = _loggen_til(tmp_path, "2026-12-07T14:11")
+    k = {"uke": "2026-49"} | ({} if startet is None else {"startet": startet})
+    assert publiser_ci.uka_ute(k, sti) is None
+    assert publiser_ci.uka_ute(k | {"startet": "workflow_run"}, sti) is not None
+
+
 def test_et_ja_paa_forrige_ukes_data_stenger_ikke_mandagen(tmp_path):
     """07.12.2026: «ja» kl. 14:50 la ut uke 49 (R1c). Mandagens innsamling
     samme kveld gir uke 50, og den er ikke ute."""
     sti = _loggen_til(tmp_path, "2026-12-07T14:50")
-    assert publiser_ci.uka_ute({"uke": "2026-49"}, sti)["deployment_id"] == "b99e8690"
-    assert publiser_ci.uka_ute({"uke": "2026-50"}, sti) is None
+    k = {"startet": "workflow_run"}
+    assert publiser_ci.uka_ute(k | {"uke": "2026-49"}, sti)["deployment_id"] == "b99e8690"
+    assert publiser_ci.uka_ute(k | {"uke": "2026-50"}, sti) is None
 
 
 def test_en_tilbakerulling_er_ikke_en_utlegging_av_uka(tmp_path):
@@ -620,13 +659,14 @@ def test_en_tilbakerulling_er_ikke_en_utlegging_av_uka(tmp_path):
     sti.write_text("tidspunkt\tmiljo\tkode_commit\tdata_commit\tuke\n"
                    f"2026-11-04T18:48:39+00:00\ttilbakerulling\t{KODE}\td\t2026-45\n",
                    encoding="utf-8")
-    assert publiser_ci.uka_ute({"uke": "2026-45"}, sti) is None
+    assert publiser_ci.uka_ute({"uke": "2026-45", "startet": "workflow_run"},
+                               sti) is None
 
 
 @pytest.mark.parametrize("uke", ["", None])
 def test_uten_uke_i_kvitteringen_gjelder_vilkaarene(tmp_path, uke):
     sti = _loggen_til(tmp_path, "2026-12-07T14:50")
-    assert publiser_ci.uka_ute({"uke": uke}, sti) is None
+    assert publiser_ci.uka_ute({"uke": uke, "startet": "workflow_run"}, sti) is None
 
 
 # ---- tilbakerulling via Cloudflare Pages ------------------------------
