@@ -620,7 +620,13 @@
         {% for m in b.maaneder|reverse %}
         {% set x = mot[(b.maaneder|length) - loop.index] %}
         <tr data-kilde="biomasselag" data-gjelder="{{ m.dato }}" data-nivaa="oppgitt">
-          <th scope="row"><time datetime="{{ m.dato }}">{{ m.dato|kortdato }}</time></th>
+          {#- EN RAPPORT KILDEN IKKE VISER LENGER (R1c, 07.12.2026). Måneden
+              er nyere enn den i kildens nyeste svar, som toppen og
+              «Tilstanden nå» følger. Raden står, med datoen vi sist så
+              rapporten hos kilden. Se `_rapportmaaneder()`. #}
+          <th scope="row"><time datetime="{{ m.dato }}">{{ m.dato|kortdato }}</time>
+            {%- if m.get("sist_sett") %} <span class="sist-sett">sist sett hos {{ "biomasselag"|kildekort }}
+              <time datetime="{{ m.sist_sett }}">{{ m.sist_sett|kortdato }}</time></span>{% endif %}</th>
           {#- TO KILDER I SAMME RAD, hver med navn og dato ved verdien, som i
               tilstanden. Til 23.11.2026 sto «Ja» uten kilde i raden ved
               «brakklagt uke 40» (Lilleelv, 11411), og det så ut som én

@@ -7138,6 +7138,67 @@ def test_stripas_forklaring_sier_hva_vurderingen_bygger_paa():
     assert '{%- for linje in f.get("mer", []) %}' in kilde
 
 
+# ---- en rapport kilden ikke viser lenger (R1c, 07.12.2026)
+#
+# Toppen og «Tilstanden nå» følger kildens NYESTE SVAR. Månedstabellen har
+# hver måned vi har sett. De er ulike når kilden går bakover, og raden
+# kilden ikke viser lenger, sier når vi sist så den. MÅLT 05.12.2026 på
+# portens bygg: 1 av 1 076 sider med fiskerad, 19135.
+
+def _bakover():
+    """19135 slik kilden svarte: 31.07 «ja» ved hentingen 10.09, 31.08
+    «nei» i hentingene 15.09–26.10, og 31.07 «ja» igjen fra 02.11."""
+    ruter = [_rute("2026-09-10", "Ja", "2026-07-31"),
+             _rute("2026-09-15", "Nei", "2026-08-31"),
+             _rute("2026-10-26", "Nei", "2026-08-31"),
+             _rute("2026-11-02", "Ja", "2026-07-31"),
+             _rute("2026-11-30", "Ja", "2026-07-31")]
+    return nettsted._biolagstripe(ruter, [r["dato"] for r in ruter])
+
+
+def test_en_maaned_kilden_ikke_viser_lenger_har_datoen_vi_sist_saa_den():
+    assert [(m["dato"], m["har_fisk"], m["sist_sett"]) for m in _bakover()["maaneder"]] == [
+        ("2026-07-31", "Ja", ""), ("2026-08-31", "Nei", "2026-10-26")]
+
+
+def test_vanlig_framdrift_merker_ingen_maaned():
+    """Måned for måned framover er ingen rad nyere enn kildens nyeste
+    svar. Heller ikke når kilden retter svaret for SAMME måned."""
+    ruter = [_rute("2026-09-10", "Ja", "2026-07-31"),
+             _rute("2026-09-15", "Ja", "2026-08-31"),
+             _rute("2026-10-26", "Nei", "2026-08-31"),
+             _rute("2026-11-02", "Nei", "2026-09-30")]
+    maaneder = nettsted._biolagstripe(ruter, [r["dato"] for r in ruter])["maaneder"]
+    assert [(m["dato"], m["sist_sett"]) for m in maaneder] == [
+        ("2026-07-31", ""), ("2026-08-31", ""), ("2026-09-30", "")]
+    assert maaneder[1]["for"] == ["Ja"]
+    assert nettsted._rapportmaaneder([]) == []
+
+
+def test_raden_er_merket_og_toppen_folger_kildens_nyeste_svar():
+    html = " ".join(_side(biolag=_bakover()).split())
+    tabell = re.search(r'<table id="biomasselag-maaned".*?</table>', html).group(0)
+    hoder = re.findall(r'<th scope="row">(.*?)</th>', tabell)
+    assert hoder == [
+        '<time datetime="2026-08-31">31.08.2026</time> <span class="sist-sett">sist sett '
+        'hos Fiskeridir. <time datetime="2026-10-26">26.10.2026</time></span>',
+        '<time datetime="2026-07-31">31.07.2026</time>']
+    # Toppen og tilstanden sier 31.07, kildens nyeste svar, ikke 31.08.
+    topp = re.search(r'<ul class="lok-sammendrag">\s*<li>(.*?)</li>', html).group(1)
+    assert 'datetime="2026-07-31"' in topp and "2026-08-31" not in topp
+    fisk = re.search(r"<dt>Fisk</dt>\s*<dd>(.*?)</dd>", html).group(1)
+    assert 'datetime="2026-07-31"' in fisk and "2026-08-31" not in fisk
+    # Og /om/ forklarer ordene.
+    om = " ".join(_om().split())
+    assert ("«Sist sett hos Fiskeridir.» ved en måned: de viser ikke den rapporten "
+            "lenger.") in om
+
+
+def test_en_side_uten_slik_maaned_har_ikke_merket():
+    assert "sist-sett" not in _side()
+    assert "sist-sett" not in _side(biolag=_gammel_fisk("Nei"))
+
+
 # ---- de samme ordene på hver lokalitetsside i bygget
 #
 # Prøvene over viser at malen kan si det. Disse viser at hver side i
@@ -7175,6 +7236,7 @@ def lokalitetsutdrag() -> list[dict]:
         tid = re.search(r'<section class="seksjon" id="endringer-register".*?</section>',
                         side)
         fisk, lus = rad("Fisk", side), rad("Lakselus", side)
+        maaned = re.search(r'<table id="biomasselag-maaned".*?</table>', side)
         ut.append({
             "nr": fil.parent.name,
             "topp": " ".join(re.sub(r"<[^>]+>", " ", topp.group(1)).split()) if topp else "",
@@ -7182,6 +7244,16 @@ def lokalitetsutdrag() -> list[dict]:
             "lus": lus.group(2) if lus else None,
             "lus_merke": lus.group(1) if lus else "",
             "tidslinje": tid.group(0) if tid else "",
+            # Månedene i månedsrapportene, med «sist sett» der det står.
+            # Bare den tabellen: uketabellen bak klikket har også rader
+            # merket med måneden.
+            "maaneder": re.findall(
+                r'<tr data-kilde="biomasselag" data-gjelder="(\d{4}-\d\d-\d\d)"[^>]*> '
+                r'<th scope="row"><time [^>]*>[^<]*</time>(?: <span class="sist-sett">sist sett '
+                r'hos Fiskeridir\. <time datetime="(\d{4}-\d\d-\d\d)">\d\d\.\d\d\.\d{4}'
+                r"</time></span>)?</th>",
+                (maaned.group(0) if maaned else "")),
+            "sist_sett_i_alt": side.count('class="sist-sett"'),
             "gamle": [o for o in _GAMLE_ORD if o in side],
             "hentet_paa_klikket": bool(re.search(r"<summary>[^<]*Hentet", side)),
             "vurdert_merker": len(re.findall(
@@ -7299,6 +7371,33 @@ def test_hver_tidslinje_i_bygget_har_datoen_i_overskriften(lokalitetsutdrag):
         tomme += tom
     assert not feil, f"{len(feil)} sider: {feil[:4]}"
     assert tomme > 500, tomme
+
+
+@_trenger_lokalitetssider
+def test_en_maaned_nyere_enn_toppen_viser_er_merket_i_bygget(lokalitetsutdrag):
+    """På hver side: en måned i månedsrapportene er merket «sist sett» hvis
+    og bare hvis den er nyere enn datoen toppen og tilstanden viser. Til
+    R1c sto raden umerket, og siden så ut til å motsi seg selv."""
+    feil, merket, med_tabell = [], [], 0
+    for s in lokalitetsutdrag:
+        if s["sist_sett_i_alt"] != sum(bool(sist) for _, sist in s["maaneder"]):
+            feil.append((s["nr"], "merke utenfor månedsrapportene"))
+        if not s["maaneder"]:
+            continue
+        med_tabell += 1
+        vist = re.search(r'<time datetime="(\d{4}-\d\d-\d\d)"', s["fisk"] or "")
+        if not vist:
+            feil.append((s["nr"], "månedsrapporter uten fiskerad"))
+            continue
+        for mnd, sist in s["maaneder"]:
+            if (mnd > vist.group(1)) != bool(sist) or (sist and sist <= mnd):
+                feil.append((s["nr"], mnd, vist.group(1), sist))
+            if sist:
+                merket.append((s["nr"], mnd, sist))
+    assert not feil, f"{len(feil)} funn: {feil[:5]}"
+    # MÅLT 07.12.2026: 1 076 sider med månedsrapporter, og én merket rad
+    # (19135: 31.08.2026, sist sett 26.10.2026).
+    assert med_tabell > 900 and len(merket) < 50, (med_tabell, merket[:5])
 
 
 # ==================================== beviset

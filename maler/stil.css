@@ -2521,6 +2521,18 @@ figcaption {
   color: var(--ink-dempet);
 }
 
+/* «SIST SETT HOS FISKERIDIR. 26.10.2026» under måneden i månedsrapportene
+   (R1c): en rapport kilden ikke viser lenger. Liten og grå som en
+   herkomstlinje, men ikke en: den sier ikke hvem som påstår, bare når vi
+   sist leste rapporten der. */
+.sist-sett {
+  display: block;
+  margin-block-start: var(--rom-4);
+  font-size: var(--tekst-xs);
+  font-weight: 400;
+  color: var(--ink-dempet);
+}
+
 /* «BarentsWatchs vurdering» er en lenke til forklaringen (R1c). Den står
    i linjas egen grå med strek under: den er en del av herkomsten, ikke
    et navn i en setning. */

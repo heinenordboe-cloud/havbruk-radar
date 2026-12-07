@@ -6286,6 +6286,16 @@ def _rapportmaaneder(ruter: list[dict]) -> list[dict]:
     `sett` er hentedatoene vi leste rapporten på. Endret kilden verdien
     for samme måned mellom to hentinger, står den forrige i `for`, og den
     nyeste vinner — samme regel som `_siste()`.
+
+    `sist_sett` ER SATT PÅ EN MÅNED KILDEN IKKE VISER LENGER (R1c,
+    07.12.2026): måneden er NYERE enn den i kildens nyeste svar, som toppen
+    og «Tilstanden nå» følger (`lokalitetspaastander()`). Verdien er siste
+    henting der rapporten sto. «Sett», ikke «vist»: datoen er vår, dagen
+    vi leste, og kilden kan ha tatt rapporten bort når som helst etter
+    den (CLAUDE.md 1b). MÅLT 05.12.2026 på portens bygg: 1 av 1 076 sider
+    med fiskerad. 19135 svarte 31.08.2026 «nei» i hentingene
+    15.09–26.10.2026 og svarer 31.07.2026 «ja» fra 02.11.2026. Ellers er
+    feltet tomt.
     """
     per: dict[str, dict] = {}
     for r in ruter:
@@ -6304,6 +6314,9 @@ def _rapportmaaneder(ruter: list[dict]) -> list[dict]:
                        status=r["status"],
                        status_vist=_status_vist(r["status"]))
         rad["sett"].append(r["dato"])
+    naa = (ruter[-1].get("siste_rapport") or "")[:10] if ruter else ""
+    for mnd, rad in per.items():
+        rad["sist_sett"] = max(rad["sett"]) if naa and mnd > naa else ""
     return [per[m] for m in sorted(per)]
 
 
@@ -6334,7 +6347,8 @@ def siste_fiskesvar(fisk: dict) -> str:
     `lokalitetspaastander()`. På én side (19135) går kilden bakover: fra
     hentingen 15.09.2026 svarte den 31.08 «nei», fra hentingen 02.11.2026
     svarer den 31.07 «ja». Linja sier da 31.07 og «ja», og månedstabellen
-    under har begge månedene.
+    under har begge månedene, med «sist sett» ved den kilden ikke viser
+    lenger (`_rapportmaaneder()`).
 
     Bare kildens to ord. En annen verdi er ikke et svar på om det sto fisk
     der, og da står datoen alene som før.
