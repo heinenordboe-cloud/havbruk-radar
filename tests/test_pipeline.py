@@ -2650,6 +2650,81 @@ def test_steg_2b_skriver_kvitteringen_gjennom_main(tmp_path, monkeypatch):
     assert tilstand["fastdato"]["min_dager_mellom"] == 7
 
 
+# Reservekjøringen 25.11.2026 02:57 UTC (00fdd69), dagen etter tirsdagens
+# cron, etter mandagens innsamling 23.11. Kjøredatoen fryses fordi
+# spørsmålet er om to datoer ligger i SAMME ISO-uke: kjørt på en mandag
+# ville prøven ellers sammenlignet mandagen med seg selv og vært grønn
+# også på koden den skal felle.
+RESERVEDAG = "2026-11-25"
+MANDAGEN = "2026-11-23"
+UKA_FOR = "2026-11-16"
+
+
+def _gjenkjoring_alle_hoppet(tmp_path, monkeypatch, hoppet_sist: str):
+    """Tirsdagens gjenkjøring i miniatyr: `falsk` er hentet denne ISO-uka
+    (frekvensvakten holder den), `fastdato` ligger skrevet (2b hopper over
+    den). Ingen kilde hentes. Returnerer (exit-kode, health.json før, etter).
+
+    `run_all` byttes ut med en som feiler: prøven skal også vise at
+    ingenting ble forsøkt hentet."""
+    from datetime import datetime, timezone
+
+    import run
+
+    class Frosset(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 25, 2, 57, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(run, "datetime", Frosset)
+    monkeypatch.setattr(snapshot, "RAW_DIR", tmp_path / "raw")
+    kilde = FastdatoKilde()
+    snapshot.write(list(kilde.parse(kilde.fetch(""), "2026-06-29")), "2026-06-29")
+    monkeypatch.setattr(run.runner, "run_all", lambda *a, **k: pytest.fail(
+        "gjenkjøringen hentet noe"))
+
+    start = {
+        "falsk": {"sist_ok": MANDAGEN, "sist_forsok": MANDAGEN,
+                  "feil_paa_rad": 0, "min_dager_mellom": 7},
+        "fastdato": {"sist_ok": "2026-06-29", "sist_forsok": "2026-06-29",
+                     "feil_paa_rad": 0, "min_dager_mellom": 7,
+                     "sist_hoppet_over": hoppet_sist,
+                     "hopp_grunn": "2026-06-29 ligger skrevet fra før"},
+    }
+    kode, _ = _kjor_main(tmp_path, monkeypatch, [FalskKilde(), FastdatoKilde()],
+                         ["run.py"], health_start=start)
+    etter = (tmp_path / "health.json").read_text(encoding="utf-8")
+    return kode, start, json.loads(etter)
+
+
+def test_gjenkjoring_som_bare_hopper_skriver_ingenting(tmp_path, monkeypatch):
+    """V1 punkt 2: en innsamling som ikke skrev noe under data/raw/, endrer
+    ingenting i datarepoet. Mandagen kvitterte hoppet for ISO-uka, så
+    reservens kvittering ville bare flyttet datoen fra 23.11 til 25.11
+    (1e49999, 5c825fd, 00fdd69). Da står health.json urørt, og
+    siste_kjoring.txt skrives ikke — samle.yml har ingenting å committe."""
+    kode, for_, etter = _gjenkjoring_alle_hoppet(tmp_path, monkeypatch, MANDAGEN)
+
+    assert kode == 0
+    assert etter == for_
+    assert not (tmp_path / "siste.txt").exists()
+    assert not (tmp_path / "changelog").exists()
+    # Snapshotet fra oppsettet er det eneste under raw/.
+    assert [p.name for p in (tmp_path / "raw").rglob("*.parquet")] == \
+        ["2026-06-29.parquet"]
+
+
+def test_gjenkjoring_kvitterer_hopp_som_er_nytt_for_uka(tmp_path, monkeypatch):
+    """Motsatt vei: står hoppet sist kvittert i en ANNEN ISO-uke, er
+    kvitteringen det eneste som forteller tilsynet at kilden ble hoppet over
+    med vilje denne uka. Den skrives som før."""
+    kode, _, etter = _gjenkjoring_alle_hoppet(tmp_path, monkeypatch, UKA_FOR)
+
+    assert kode == 0
+    assert etter["fastdato"]["sist_hoppet_over"] == RESERVEDAG
+    assert not (tmp_path / "siste.txt").exists()
+
+
 def _i_dag_utc() -> str:
     """Kjøredatoen run.py slår opp. Samme oppslag, samme sted (CLAUDE.md 1b)."""
     from datetime import datetime, timezone

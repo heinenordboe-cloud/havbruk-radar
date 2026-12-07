@@ -76,6 +76,28 @@ def _actions_output(navn: str, verdi: str) -> None:
         f.write(f"{navn}={verdi}\n")
 
 
+def _hopp_ny_for_uka(hoppet: dict[str, str], kjoredato: str) -> bool:
+    """Gir kvitteringen for `hoppet` tilsynet noe det ikke har for ISO-uka?
+
+    True når minst én hoppet kilde mangler `sist_hoppet_over` i samme
+    ISO-uke som kjøredatoen. En dato som ikke kan leses, teller som
+    manglende: vet vi ikke, skrives kvitteringen heller enn å tie (samme
+    retning som tilsynets `_isouke`). Kjøredatoen er den run.py slo opp;
+    denne slår ikke opp klokka selv (CLAUDE.md 1b).
+    """
+    uke = date.fromisoformat(kjoredato).isocalendar()[:2]
+    tilstand = health.les()
+    for navn in hoppet:
+        stemplet = (tilstand.get(navn) or {}).get("sist_hoppet_over")
+        try:
+            if date.fromisoformat(stemplet).isocalendar()[:2] == uke:
+                continue
+        except (TypeError, ValueError):
+            pass
+        return True
+    return False
+
+
 def endepunktlinjer(endringer) -> list[str]:
     """Én linje per kilde der endringene spenner over to endepunkter,
     eller over et ukjent og et kjent. Tom liste når ingen gjør det.
@@ -496,13 +518,34 @@ def main() -> int:
             # Kvitteringen skrives FØR returen. Hoppet står ellers bare i
             # Actions-loggen, og den utløper mens snapshotene blir liggende
             # — da ville tilsynet onsdag ikke kunne se at hoppet var med
-            # vilje. Smal gren (den krever at hver forfalte kilde ble
-            # 2b-hoppet), men den er den ene der kvitteringen går tapt.
-            health.skriv(health.oppdater(
-                [], kjoredato, None,
-                kadens={k.name: k.min_dager_mellom for k in alle_kilder},
-                hoppet=hoppet,
-            )[0])
+            # vilje.
+            #
+            # MEN BARE NÅR DEN ER NY FOR ISO-UKA (fra 07.12.2026). Grenen
+            # ble kalt smal, og den er det ikke: den er tirsdagens
+            # gjenkjøring i hver frisk uke. Frekvensvakten holder igjen de
+            # ukentlige, og 2b hopper over de med etterslep — alle hoppet,
+            # ingenting hentet. Kvitteringen flyttet da `sist_hoppet_over`
+            # fra mandag til tirsdag, i samme ISO-uke, og det var hele
+            # commiten: 10.11, 18.11 og 25.11 skrev samle.yml bare
+            # health.json (1e49999, 5c825fd, 00fdd69), med MANDAGENS
+            # emnelinje fra siste_kjoring.txt. main flyttet seg, bygg.yml
+            # bygde hele nettstedet, og Publiser prøvde igjen.
+            #
+            # Tilsynet spør bare om ISO-uka (`_isouke` i datarepoets
+            # tilsyn.py), så en kvittering fra mandag svarer det samme som
+            # en fra tirsdag. Står hver hoppet kilde alt kvittert denne
+            # uka, skriver kjøringen ingenting: arbeidstreet er rent,
+            # samle.yml har ingenting å committe, og main står der den
+            # sto. Mangler én kvitteringen for uka, skrives fila som før.
+            if _hopp_ny_for_uka(hoppet, kjoredato):
+                health.skriv(health.oppdater(
+                    [], kjoredato, None,
+                    kadens={k.name: k.min_dager_mellom for k in alle_kilder},
+                    hoppet=hoppet,
+                )[0])
+            else:
+                print("  Hoppene er alt kvittert for denne ISO-uka; "
+                      "health.json røres ikke.")
             if args.planlagt:
                 print("\n::error::Planlagt kjøring samlet ingenting — alle kilder "
                       "hadde allerede skrevet snapshotet sitt. Undersøk om "
