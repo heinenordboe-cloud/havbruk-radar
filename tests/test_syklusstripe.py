@@ -954,8 +954,14 @@ def test_hendneset_viser_ingen_brakklegging_for_et_kveiteanlegg_paa_land(per_lok
     assert f"Lusetellingen gjelder ikke anlegget i {len(rader)} av {len(rader)} uker" in flat
     assert 'data-felt="brakklagt"' not in side and "<dt>Lakselus</dt>" not in side
     assert "produksjonsperiode" not in side
-    # Biomasselagets rapport står, med sin kilde og sin dato.
-    assert _maanedsrad(side, "2025-12-31").startswith("31.12.2025 Ja Fiskeridir. · 31.12.2025 Kveite")
+    # Biomasselagets rapport står, med sin kilde og sin dato — og med
+    # KILDENS SISTE ORD. Fiskeridirektoratet reviderte raden for
+    # 31.12.2025: «Ja» i snapshotet 30.11.2026, «Nei» 07.12.2026 (Heine,
+    # 08.12.2026: «Nei (før: Ja)» er riktig visning). Prøven sjekker at
+    # revisjonen vises, ikke at den gamle verdien står.
+    rad = _maanedsrad(side, "2025-12-31")
+    assert rad.startswith("31.12.2025 Nei (før: Ja ) Fiskeridir. · 31.12.2025"), rad
+    assert not rad.startswith("31.12.2025 Ja"), rad
 
 
 @trenger_bygg
