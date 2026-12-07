@@ -10,7 +10,9 @@ formatet bærer hele kjeden.
 De fleste trenger datarepoet ved siden av og hoppes over uten det.
 """
 import hashlib
+import html
 import json
+import re
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -279,6 +281,77 @@ def test_kommunesiden_viser_belopet_med_kilde_og_dato(torr2025, tmp_path, monkey
         tekst = fil.read_text("utf-8")
         assert FASITFELT.search(tekst), fil                  # prøven ser feltene
         assert not kroner_utenom_fasiten(tekst), fil
+
+
+# ---- forbeholdene på oversikten, bak ett klikk (R1c punkt 9, 07.12.2026)
+#
+# Til da sto seks avsnitt mellom nøkkeltallene og tabellen på /kommune/.
+# De står uendret bak ett klikk. Klikket sier det viktigste: at fordelingen
+# ikke er publisert. Når den ER publisert, er setningen en nyhet og ikke
+# et forbehold, og står synlig over klikket.
+
+def _forbehold(oversikt: str) -> tuple[list[str], str, list[str]]:
+    """(avsnittene over klikket, ordene på klikket, avsnittene bak det),
+    lest som avsnittsvakten leser et avsnitt."""
+    def ren(s: str) -> str:
+        return " ".join(html.unescape(re.sub(r"<[^>]+>", "", s)).split())
+    hoved = re.search(r"<main\b.*?</main>", oversikt, re.S).group(0)
+    m = re.search(r'<details class="tallboks" id="forbehold">\s*<summary>(.*?)</summary>'
+                  r"(.*?)</details>", hoved, re.S)
+    assert m, "fant ikke forbeholdene bak ett klikk"
+    assert m.end() < hoved.index('<table id="kommuner-andel"')
+    avsnitt = lambda s: [ren(p) for p in re.findall(r"<p\b[^>]*>.*?</p>", s, re.S)]  # noqa: E731
+    return avsnitt(hoved[:m.start()]), ren(m.group(1)), avsnitt(m.group(2))
+
+
+def _oversikt_med_status(tmp_path, monkeypatch, publisert: bool, fasit=None) -> str:
+    monkeypatch.setattr(snapshot, "RAW_DIR", DATAREPO / "raw")
+    monkeypatch.setattr(paths, "ARKIV_DIR", DATAREPO / "arkiv")
+    monkeypatch.setattr(nettsted, "DATA_DIR", DATAREPO)
+    monkeypatch.setattr(nettsted, "_fordeling_status",
+                        lambda: {"publisert": publisert, "lest": "2026-12-03"})
+    monkeypatch.setattr(h, "lest_fasit", lambda aar: None)
+    nettsted.skriv_kommuner(tmp_path, _felles(), fasit=fasit)
+    return (tmp_path / "kommune" / "index.html").read_text("utf-8")
+
+
+@trenger_data
+def test_forbeholdene_staar_bak_ett_klikk_foer_fordelingen(tmp_path, monkeypatch):
+    over, klikk, bak = _forbehold(_oversikt_med_status(tmp_path, monkeypatch, False))
+    assert klikk == f"Forbehold: fordelingen for {h.AAR} er ikke publisert ennå"
+    # De seks avsnittene, i rekkefølgen de sto i.
+    ventet = ["Havbruksfondet fordeles etter denne nøkkelen. Regelen er fastsatt",
+              f"Fordelingen for {h.AAR} er ikke publisert ennå. Ingen beløp står her.",
+              "Andelen sier hvor stor del av utbetalingen hver kommune får, ikke hvor mye.",
+              "Beløpet avhenger av hva staten har fått inn, og det anslår vi ikke.",
+              "Fiskeridirektoratets side sist lest 03.12.2026, før siden ble oppdatert",
+              f"I {h.AAR - 1} kom den"]
+    assert len(bak) == len(ventet)
+    assert all(a.startswith(v) for a, v in zip(bak, ventet)), bak
+    # Over klikket står bare undertittelen og linja om hva som er talt.
+    assert not any("publisert" in a or "Andelen sier" in a for a in over)
+    assert max(len(a) for a in [klikk, *bak]) <= 110
+
+
+@trenger_data
+def test_er_fordelingen_publisert_staar_det_synlig_over_klikket(tmp_path, monkeypatch):
+    """Arkivert, men ikke kvittert: setningen er ikke et forbehold lenger."""
+    over, klikk, bak = _forbehold(_oversikt_med_status(tmp_path, monkeypatch, True))
+    assert klikk == "Forbehold"
+    assert f"Fiskeridirektoratet har publisert fordelingen for {h.AAR}." in over
+    assert not any("ikke publisert ennå" in a for a in bak)
+    assert [a.split()[0] for a in bak] == ["Havbruksfondet", "Andelen", "Beløpet",
+                                           "Fiskeridirektoratets", "I"]
+
+
+@trenger_data
+def test_med_fasiten_staar_aaret_fasiten_gjelder_over_klikket(torr2025, tmp_path, monkeypatch):
+    data = {k: v for k, v in torr2025.items() if not k.startswith("_")}
+    over, klikk, bak = _forbehold(
+        _oversikt_med_status(tmp_path, monkeypatch, False, fasit=data))
+    assert klikk == "Forbehold"
+    assert "Fiskeridirektoratet har publisert fordelingen for 2025." in over
+    assert not any("ikke publisert ennå" in a for a in bak)
 
 
 @trenger_data

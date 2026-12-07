@@ -45,12 +45,12 @@ FOLG_MED = "folg"
 
 # UNNTAK, med grunn. (side, href): hvorfor lenka får stå utenfor <details>.
 # Et unntak som ikke lenger treffer en lenke, feller prøven: da skal det ut.
-UNNTAK = {
-    ("om/index.html", "/naturalearth-LICENSE.md"):
-        "lisensen for kartgrunnlaget, i tabellen over det nettstedet låner. "
-        "Lenketeksten er lisensens navn («public domain»), ikke «Les …». "
-        "Fila er tekst, har text/plain i `_headers` og åpnes i nettleseren.",
-}
+#
+# TOM fra R1c punkt 9 (07.12.2026). Lisensen for kartgrunnlaget
+# (/naturalearth-LICENSE.md, i tabellen over det nettstedet låner på /om/)
+# var det eneste unntaket. Seksjonen er nå en <details>, og lenka står
+# bak et klikk som regelen krever.
+UNNTAK: dict[tuple[str, str], str] = {}
 
 _TOMME = frozenset({"area", "base", "br", "col", "embed", "hr", "img",
                     "input", "link", "meta", "param", "source", "track", "wbr"})

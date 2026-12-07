@@ -114,6 +114,16 @@ det er bildene som ikke kan tas.
 Chromium-bygget lastes ned av `playwright install` til
 `~/Library/Caches/ms-playwright/` (94 MB), ikke til repoet.
 
+### Firefox og WebKit — ankerlenkene til /om/
+
+    python -m playwright install firefox webkit
+
+Brukes av én prøve, `tests/test_om_seksjoner.py`: hver lenke til /om/#…
+skal lande på åpen tekst i Chromium, Firefox og WebKit, med og uten
+skript. Kom inn 07.12.2026 (R1c punkt 9), Firefox 155 (109 MB) og WebKit
+26.6 (82 MB), til samme mappe som Chromium. Prøven hopper over en
+nettleser som ikke er installert, og sier det.
+
 Hvorfor den og ikke Chrome under: helsidesbilder med `clip`, så en høy
 side kan deles i biter uten at helsidesfila skrives — og to bredder i
 samme kjøring, med `deviceScaleFactor` satt.

@@ -1728,9 +1728,12 @@ def _tegnforklaringen(html: str) -> set[str]:
 
 
 def _forklart_paa_om(html: str) -> set[str]:
-    """Grunnlagsnavnene /om/#trafikklys forklarer, med liten forbokstav."""
-    seksjon = html[html.index('<h2 id="trafikklys">'):]
-    seksjon = seksjon[:seksjon.index("<h2", 1)]
+    """Grunnlagsnavnene /om/#trafikklys forklarer, med liten forbokstav.
+
+    Seksjonen er en <details> med id-en fra R1c (07.12.2026); til da sto
+    id-en på overskriften. Den har ingen <details> i seg."""
+    seksjon = html[html.index('id="trafikklys"'):]
+    seksjon = seksjon[:seksjon.index("</details>")]
     return {" ".join(n.split()).lower()
             for n in re.findall(r"<strong>([^<]+):</strong>", seksjon)}
 
@@ -7824,14 +7827,15 @@ def test_om_har_en_kort_blokk_om_hvem_som_staar_bak():
     ikke det, og det står ingen plassholder."""
     html = _om()
     flat = " ".join(html.split())
-    assert "Kystloggen er bygget og drives av Heine Valø Nordbøe fra Trondheim." in flat
+    # «Laget og drives» fra R1c (07.12.2026), Heines tekst.
+    assert "Kystloggen er laget og drives av Heine Valø Nordbøe fra Trondheim." in flat
     assert ("Han studerer økonomi i USA og har jobbet på produksjonsgulvet i en "
             "fiskefabrikk, med slakting og skjæring.") in flat
     blokk = re.search(r'<div class="om-hvem">.*?</div>', html, re.S).group(0)
     assert "<img" not in blokk and "plassholder" not in blokk.lower()
     # Navnet står én gang i blokka, ikke i tillegg foran «Koden …».
     assert "Heine Valø Nordbøe. Koden" not in flat
-    assert flat.index('id="hvem"') < flat.index("Kystloggen er bygget") < flat.index(
+    assert flat.index('id="hvem"') < flat.index("Kystloggen er laget") < flat.index(
         'id="innsamling"')
 
 

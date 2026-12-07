@@ -355,8 +355,6 @@ UNNTAK = {
             "forkortelsen i versaler",
     "HØGÅS": "lokalitetsnavn i en påstand på /fasiten/havbruksfondet-2026/, "
              "gjengitt ordrett fra den låste fila",
-    "NMDC-1923112433": "datasettets egen identifikator hos Norwegian Marine "
-                       "Data Centre, i tabellen over kilder på /om/",
 }
 
 

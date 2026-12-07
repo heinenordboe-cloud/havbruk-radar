@@ -54,13 +54,29 @@
   <span class="herkomst">Fiskeridir. · <time datetime="{{ d.for }}">{{ d.for|kortdato }}</time>
   og <time datetime="{{ d.etter }}">{{ d.etter|kortdato }}</time> · regnet</span></p>
 
+{# FORBEHOLDENE FØR TABELLEN, I ÉN <details> (R1c, 07.12.2026). Til da
+   sto seks avsnitt mellom nøkkeltallene og tabellen. De står her
+   uendret, i samme rekkefølge, ett klikk unna (BRIEF: et forbehold
+   slettes aldri).
+
+   KLIKKET SIER DET VIKTIGSTE: at fordelingen ikke er publisert ennå.
+   Når den ER publisert, er setningen ikke lenger et forbehold, men en
+   nyhet, og står synlig over klikket.
+
+   Ingen `data-lukk-ved-js` her: klikket er ikke målet for noen lenke, og
+   en lukket <details> åpnes uten skript. #}
+{% set publisert = d.fasit or d.status.publisert %}
+{% if publisert %}
+<p class="historikk-forklaring">Fiskeridirektoratet har publisert fordelingen for {{ d.fasit.aar if d.fasit else d.aar }}.</p>
+{% endif %}
+<details class="tallboks" id="forbehold">
+<summary>{% if publisert %}Forbehold{% else %}Forbehold: fordelingen for {{ d.aar }} er ikke publisert ennå{% endif %}</summary>
 <p class="historikk-forklaring">Havbruksfondet fordeles etter denne nøkkelen.
   <a href="{{ d.instruks.url }}">Regelen</a> er fastsatt av departementet
   <time datetime="{{ d.instruks.dato }}">{{ d.instruks.dato|kortdato }}</time>.</p>
-<p class="historikk-forklaring">
-  {%- if d.fasit %}Fiskeridirektoratet har publisert fordelingen for {{ d.fasit.aar }}.
-  {%- elif d.status.publisert %}Fiskeridirektoratet har publisert fordelingen for {{ d.aar }}.
-  {%- else %}Fordelingen for {{ d.aar }} er ikke publisert ennå. Ingen beløp står her.{% endif %}</p>
+{% if not publisert %}
+<p class="historikk-forklaring">Fordelingen for {{ d.aar }} er ikke publisert ennå. Ingen beløp står her.</p>
+{% endif %}
 {# ANDEL ER IKKE BELØP, her andelen vises første gang (Heine, 16.11.2026).
    Samme to setninger som under statusen på /fasiten/havbruksfondet-<år>/. #}
 {% with klasse = "historikk-forklaring" %}{% include "andel-og-belop.html.j2" %}{% endwith %}
@@ -77,6 +93,7 @@
   før siden ble oppdatert <time datetime="{{ bygget }}">{{ bygget|kortdato }}</time>.</p>{% endif %}
 <p class="historikk-forklaring"><a href="{{ d.fordelt.url }}">I {{ d.fordelt.aar }}</a> kom den
   <time datetime="{{ d.fordelt.dato }}">{{ d.fordelt.dato|kortdato }}</time>.</p>
+</details>
 
 {# FISKERIDIREKTORATETS FORDELING, bare med en kvittert fasit. Beløpet
    per kommune står på kommunesiden. Se `nettsted._fasit_vist()`. #}

@@ -121,15 +121,21 @@
     filtrer();
   }
 
-    /* --------------------------------------------- selskapsdata-delen
+  /* ------------------------------------ deler som er åpne uten skript
    *
    * `<details open>` i markupen, lukket her. Rekkefølgen er hele
    * poenget: uten skript står delen ÅPEN, og alt innholdet er der.
    * En del som må åpnes av et skript er en del som ikke finnes for
    * den som har skript av — det er samme regel som knappen som er
    * `hidden` til den virker, speilvendt.
+   *
+   * Gjelder selskapsdata på ukesiden og, fra R1c (07.12.2026), hver
+   * seksjon på /om/ etter de to første. `aapneAnker()` kjører ETTER
+   * denne og åpner den adressen peker på: MÅLT i Chromium, Firefox og
+   * WebKit åpner ingen av dem selv en `<details>` som er målet for en
+   * lenke, bare en som ligger rundt målet.
    */
-  function selskapsdel() {
+  function lukkAapneDeler() {
     var deler = document.querySelectorAll("details[data-lukk-ved-js]");
     Array.prototype.forEach.call(deler, function (d) { d.open = false; });
   }
@@ -298,7 +304,7 @@
     });
   }
 
-  [kopier, omraadesok, selskapsdel, aapneAnker, verktoytips].forEach(function (del) {
+  [kopier, omraadesok, lukkAapneDeler, aapneAnker, verktoytips].forEach(function (del) {
     try {
       del();
     } catch (e) {

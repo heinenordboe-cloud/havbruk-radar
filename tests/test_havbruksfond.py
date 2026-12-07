@@ -811,16 +811,32 @@ def test_setningene_om_andel_og_belop_staar_ett_sted():
 @trenger_bygg
 def test_oversikten_sier_at_andelen_ikke_er_et_belop():
     """/kommune/ er der andelen vises første gang. De to setningene står
-    over tabellen, etter linja om fordelingen. Siden med anslagene sier det
-    samme i ingressen (R1c). De 143 kommunesidene har dem ikke: de viser
-    andelen for én kommune, med oversikten ett klikk unna."""
+    over tabellen, sammen med de andre forbeholdene, bak ett klikk (R1c,
+    07.12.2026). Siden med anslagene sier det samme i ingressen (R1c). De
+    143 kommunesidene har dem ikke: de viser andelen for én kommune, med
+    oversikten ett klikk unna.
+
+    LINJA OM FORDELINGEN: er den ikke publisert, er setningen et forbehold
+    og står rett foran de to, og klikket sier det. Er den publisert, står
+    setningen synlig over klikket."""
     oversikt = (NETTSTED / "kommune" / "index.html").read_text("utf-8")
-    avsnitt = [_avsnitt(p) for p in re.findall(r"<p\b[^>]*>.*?</p>", _main(oversikt), re.S)]
-    her = [avsnitt.index(s) for s in ANDEL_OG_BELOP]
+    hoved = _main(oversikt)
+    klikk = re.search(r'<details class="tallboks" id="forbehold">\s*<summary>(.*?)</summary>'
+                      r"(.*?)</details>", hoved, re.S)
+    assert klikk, "fant ikke forbeholdene bak ett klikk"
+    assert hoved.index('id="forbehold"') < hoved.index('<table id="kommuner-andel"')
+    inni = [_avsnitt(p) for p in re.findall(r"<p\b[^>]*>.*?</p>", klikk.group(2), re.S)]
+    her = [inni.index(s) for s in ANDEL_OG_BELOP]
     assert her[1] == her[0] + 1
-    assert "ikke publisert ennå" in avsnitt[her[0] - 1] or \
-        "har publisert fordelingen" in avsnitt[her[0] - 1]
-    assert _main(oversikt).index(ANDEL_OG_BELOP[1]) < _main(oversikt).index('<table id="kommuner-andel"')
+    foer = [_avsnitt(p) for p in re.findall(
+        r"<p\b[^>]*>.*?</p>", hoved[:hoved.index('id="forbehold"')], re.S)]
+    if "ikke publisert ennå" in _avsnitt(klikk.group(1)):
+        assert "ikke publisert ennå. Ingen beløp står her." in inni[her[0] - 1]
+        assert not any("publisert fordelingen" in a for a in foer)
+    else:
+        assert _avsnitt(klikk.group(1)) == "Forbehold"
+        assert any("har publisert fordelingen" in a for a in foer)
+        assert not any("ikke publisert ennå" in a for a in inni)
     assert all(len(s) <= 110 for s in ANDEL_OG_BELOP)
     fasit = (NETTSTED / "fasiten" / "havbruksfondet-2026" / "index.html").read_text("utf-8")
     assert ANDEL_I_INGRESSEN in _avsnitt(_main(fasit))

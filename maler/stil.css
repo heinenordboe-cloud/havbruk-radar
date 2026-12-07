@@ -3381,10 +3381,17 @@ strong.uenige { display: inline; }
   padding-block: var(--rom-seksjon) 0;
 }
 
+/* INNHOLDSLISTA STÅR BARE PÅ BRED SKJERM (R1c). På smal skjerm sto den
+   over teksten, ti linjer før «Hva dette er». Siden skal starte med hva
+   og hvem, og de lukkede seksjonene under ER innholdslista: hver
+   overskrift er et klikk. */
+.om-innhold { display: none; }
+
 @media (min-width: 62rem) {
   .om-to { grid-template-columns: 14rem minmax(0, 1fr); }
 
   .om-innhold {
+    display: block;
     position: sticky;
     top: var(--rom-32);
     align-self: start;
@@ -3432,6 +3439,32 @@ strong.uenige { display: inline; }
 }
 
 .om-tekst h2:first-child { margin-block-start: 0; }
+
+/* DE TRE AVSNITTENE UNDER «HVA DETTE ER» (R1c): setningene står i hver
+   sin <p> uten luft mellom, så avsnittet leses som ett. Luft mellom
+   avsnittene. */
+.om-avsnitt { margin: 0 0 var(--rom-16); }
+.om-avsnitt p { margin: 0; }
+
+/* HVER SEKSJON ETTER DE TO FØRSTE ER EN <details> (R1c): en liste med
+   overskrifter, og teksten bak hver. Overskriften står i summaryen i
+   tittelskriften; `.om-tekst h2` sin strek og luft hører til de to åpne
+   seksjonene og tas av her. Den første i lista får seksjonsluft over og
+   samme svarte strek som overskriftene. */
+.om-seksjon { margin-block: 0; }
+.om-seksjon > summary {
+  padding-block: var(--rom-16);
+  font-family: var(--skrift-tittel);
+  font-size: var(--tekst-h3);
+  font-weight: 400;
+}
+.om-seksjon > summary::before { inset-block-start: 1.35em; }
+.om-seksjon > summary > h2 { padding: 0; border: 0; }
+.om-seksjon[open] { padding-block-end: var(--rom-24); }
+:not(.om-seksjon) + .om-seksjon {
+  margin-block-start: var(--rom-seksjon);
+  border-block-start-color: var(--ink);
+}
 
 /* HVEM SOM STÅR BAK (16b): to setninger i ingressens skrift, så blokka
    leses som et svar og ikke som en fotnote. Intet bilde. */
@@ -3821,6 +3854,9 @@ strong.uenige { display: inline; }
  * ---------------------------------------------------------------- */
 .fasit-seglkolonne > :first-child { margin-block-start: 0; }
 .spalte-marg { margin-block-end: var(--rom-24); }
+/* FORBEHOLDENE BAK ETT KLIKK på /kommune/ (R1c): luft under klikket, så
+   tabelltittelen ikke leses som en del av det. */
+.spalte-hode > details:last-child { margin-block-end: var(--rom-16); }
 .spalte-marg .historikk-forklaring { max-width: none; }
 
 @media (min-width: 68.75rem) {

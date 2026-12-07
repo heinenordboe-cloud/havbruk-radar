@@ -13,7 +13,18 @@
    MÅLT mot glyffbreddene i den fonten teksten faktisk settes i — se
    docs/design/IBM-PLEX.md.
 
-   Markupkontrakten gjelder her som overalt. #}
+   Markupkontrakten gjelder her som overalt.
+
+   SIDEN STARTER MED HVA OG HVEM, og resten står bak et klikk (R1c,
+   07.12.2026). «Hva dette er» og «Hvem som står bak» er åpen tekst. Hver
+   av de andre seksjonene er en <details> med SAMME id som overskriften
+   hadde, så hver lenke hit lander som før. De sendes ÅPNE
+   (`open data-lukk-ved-js`), som selskapsdata på ukesiden: uten skript
+   står alt åpent, med skript lukker `kystloggen.js` dem og åpner den
+   adressen peker på. MÅLT i Chromium, Firefox og WebKit 07.12.2026: ingen
+   av dem åpner selv en <details> som ER målet for lenken, bare en som
+   ligger RUNDT målet. Se `seksjon()` under og
+   tests/test_om_seksjoner.py. #}
 {% extends "base.html.j2" %}
 
 {% block toppinnhold %}
@@ -32,11 +43,21 @@
 {% endblock %}
 
 {% block innhold %}
+{#- ÅPNINGEN AV EN SEKSJON. Overskriften står i summaryen: det er lov i
+    HTML, og den holder seksjonen i overskriftsnavigasjonen til en
+    skjermleser også når den er lukket. Seksjonen lukkes med </details>
+    der den slutter. #}
+{% macro seksjon(id, tittel) -%}
+<details class="tallboks om-seksjon" id="{{ id }}" open data-lukk-ved-js>
+<summary><h2>{{ tittel }}</h2></summary>
+{%- endmacro %}
 <div class="ark om-to">
   {# INNHOLDSLISTA. `<nav>` med en ekte liste, ikke en rad lenker: det
      ER en innholdsfortegnelse, og en skjermleser skal kunne hoppe
-     gjennom den som en. Den er klebrig på brede skjermer og en vanlig
-     liste på smale. #}
+     gjennom den som en. Den er klebrig på brede skjermer. På smale står
+     den ikke (R1c, 07.12.2026): der er de lukkede seksjonene lista, og
+     siden starter med «Hva dette er». «Trafikklyset» manglet i lista til
+     samme dag. #}
   <nav class="om-innhold" aria-label="Innhold på siden">
     <p class="etikett">På denne siden</p>
     <ol>
@@ -44,6 +65,7 @@
       <li><a href="#hvem">Hvem som står bak</a></li>
       <li><a href="#innsamling">Innsamling og metode</a></li>
       <li><a href="#lesing">Slik leser du tallene</a></li>
+      <li><a href="#trafikklys">Trafikklyset</a></li>
       <li><a href="#dekning">Dekning og begrensninger</a></li>
       <li><a href="#gjenbruk">Gjenbruk</a></li>
       <li><a href="#kilder">Kildene, med lisens</a></li>
@@ -56,17 +78,27 @@
   <article class="om-tekst">
 
 <h2 id="hva">Hva dette er</h2>
-<p>Offentlige registerdata om norsk akvakultur, hentet én gang i uka og
-  lagret med dato.</p>
-<p>Registrene viser <em>nåtilstanden</em>, og den skrives over: gårsdagens tall er borte.</p>
-<p>Det denne siden legger til er <strong>tidsaksen</strong>: hva registeret sa forrige
-  uke, og hva som har endret seg.</p>
-<p>Alt du ser her finnes fra før hos Fiskeridirektoratet, Brønnøysundregistrene,
-  BarentsWatch og Lovdata.</p>
-{#- KARTVERKET MED fra 04.11.2026 (rødt lag F12, klasse 4): kystlinja i
-    kartene er deres, og setningen over nevnte dem ikke. #}
-<p>Kystlinja i kartene er Kartverkets.</p>
-<p>Tallene er gjengitt uendret. Sammenstillingen er vår, og ingen av etatene står bak den.</p>
+{#- DE TRE AVSNITTENE ER HEINES, ordrett (R1c, 07.12.2026). Første er 136
+    tegn og andre 193, og grensa i publiseringsvakten er 110 per <p>.
+    Setningene står derfor i hver sin <p> uten luft mellom
+    (`.om-avsnitt`), og den lange setningen i andre avsnitt er delt ved
+    kolonet. Ordene er uendret. Tredje avsnitt er 96 tegn og står helt.
+
+    «Kystlinja i kartene er Kartverkets» sto her fra 04.11.2026 (rødt lag
+    F12), fordi setningen over sa at ALT fantes hos de fire etatene. Den
+    setningen er borte, og linja om Kartverket står under «Kildene». #}
+<div class="om-avsnitt">
+  <p>Fiskeridirektoratet, Brønnøysundregistrene, BarentsWatch og Lovdata viser hvordan ting er i dag.</p>
+  <p>Når noe endres, skrives det gamle over.</p>
+</div>
+<div class="om-avsnitt">
+  <p>Kystloggen henter registrene hver uke og tar vare på hver versjon.</p>
+  <p>Da kan du se hva som har endret seg, og når:</p>
+  <p>eierskifter, kapasitet, fisk i sjøen og lusetall, per anlegg, selskap og kommune.</p>
+</div>
+<div class="om-avsnitt">
+  <p>Tallene står slik etatene oppgir dem. Sammenstillingen er vår, og ingen av etatene står bak den.</p>
+</div>
 
 {# HVEM STÅR BAK, rett etter hva dette er. Briefens tabell: «hva og hvem
    i tre avsnitt» øverst, metode, kilder og sitering under. Sto som
@@ -74,7 +106,8 @@
 <h2 id="hvem">Hvem som står bak</h2>
 {#- EN KORT BLOKK OM HVEM (16b, 23.11.2026). Teksten er Heines, ordrett;
     navnet er `om.forfatter`, det samme som i JSON-LD-en. To avsnitt, én
-    setning i hvert (67 og 106 tegn, under 110-grensa).
+    setning i hvert (66 og 106 tegn, under 110-grensa). «Laget og drives»
+    fra R1c (07.12.2026); til da sto «bygget og drives».
 
     INTET BILDE og ingen plassholder: oppdraget ba om bilde bare hvis
     ~/kystloggen-utkast/16b/heine.jpg fantes, og den fantes ikke da
@@ -83,21 +116,18 @@
 
     INGEN LENKE TIL KODREPOET HER. Den eneste veien dit fra nettstedet er
     «Kildekoden» i bunnteksten (Heine, 23.11.2026). Til da sto adressen
-    som lenke her, i JSON-LD-en, i llms.txt og i hver feed. #}
+    som lenke her, i JSON-LD-en, i llms.txt og i hver feed.
+
+    LINJA OM KODEN står under «Hvordan det samles inn» fra R1c. #}
 <div class="om-hvem">
-  <p>Kystloggen er bygget og drives av {{ om.forfatter }} fra Trondheim.</p>
+  <p>Kystloggen er laget og drives av {{ om.forfatter }} fra Trondheim.</p>
   <p>Han studerer økonomi i USA og har jobbet på produksjonsgulvet i en fiskefabrikk, med slakting og skjæring.</p>
 </div>
-<p>Koden, beslutningsloggen og målingene ligger åpent: se «Kildekoden» nederst på siden.</p>
 <p>
-  {% if om.kontakt %}
-  Kontakt: <a href="mailto:{{ om.kontakt }}">{{ om.kontakt }}</a>.
-  {% else %}
-  Kontakt går via GitHub — opprett en sak i repoet bak «Kildekoden».
-  {% endif %}
-</p>
+  {%- if om.kontakt %}Kontakt: <a href="mailto:{{ om.kontakt }}">{{ om.kontakt }}</a>
+  {%- else %}Kontakt går via GitHub — opprett en sak i repoet bak «Kildekoden».{% endif %}</p>
 
-<h2 id="innsamling">Hvordan det samles inn, og hvor ofte</h2>
+{{ seksjon("innsamling", "Hvordan det samles inn, og hvor ofte") }}
 <p>Én kjøring i uka. Hver kjøring henter hver kilde og sammenligner med forrige.</p>
 <p>Forskjellen blir en endringslogg.</p>
 <p>Hver henting lagres <strong>én gang og skrives aldri over</strong>. Derfor kan
@@ -143,19 +173,24 @@
   </tbody>
 </table>
 </div>
+{#- FLYTTET HIT fra «Hvem som står bak» (R1c, 07.12.2026). #}
+<p>Koden, beslutningsloggen og målingene ligger åpent: se «Kildekoden» nederst på siden.</p>
+</details>
 
 {# SLIK LESER DU TALLENE. Forklaringene som gjelder ALLE sider av en type,
    samlet ett sted i stedet for å stå på hver av dem — tekstreglene fra
-   20.10.2026: «Felles forbehold står ett sted». Hvert punkt er lukket som
-   standard, og sidene lenker hit. Ankrene er adresser sidene peker på. #}
-<h2 id="lesing">Slik leser du tallene</h2>
+   20.10.2026: «Felles forbehold står ett sted». Hvert punkt er lukket for
+   den som har skript, og sidene lenker hit. Ankrene er adresser sidene
+   peker på, og skriptet åpner punktet adressen peker på — og seksjonen
+   rundt. #}
+{{ seksjon("lesing", "Slik leser du tallene") }}
 <p>Hver påstand har en kilde og en dato. Datoen er når påstanden gjelder,
   ikke når vi hentet den.</p>
 <p>Hvor mange som er ukjent eller uenige i dette bygget:
   <a href="/kvalitet/">kvalitetsrapporten</a>.</p>
 <p>Artsnavnene er oversatt fra kildens koder. Verdien i dataene er uendret.</p>
 
-<details class="forklaring" id="lesing-lus">
+<details class="forklaring" id="lesing-lus" open data-lukk-ved-js>
   <summary>Lakselus</summary>
   <p>Lusetall hentes fire uker på etterskudd. Ferskere uker er
     ufullstendige hos kilden.</p>
@@ -202,7 +237,7 @@
     mangler i hos kilden avslutter den også.</p>
 </details>
 
-<details class="forklaring" id="lesing-alder">
+<details class="forklaring" id="lesing-alder" open data-lukk-ved-js>
   <summary>«Ukjent nå», «vurdering» og «uenige»</summary>
   <p><strong>Ukjent nå:</strong> påstanden er eldre enn to
     rapporteringsperioder. Datoen er siste rapport.</p>
@@ -218,7 +253,7 @@
   <p>Da står begge, hver med sin dato. Vi velger ikke mellom dem.</p>
 </details>
 
-<details class="forklaring" id="lesing-endringer">
+<details class="forklaring" id="lesing-endringer" open data-lukk-ved-js>
   <summary>Endringer siden vi begynte å følge med</summary>
   <p>Datoen i overskriften er dagen vi begynte å følge med.</p>
   <p>Endringer i registerfeltene er fra den dagen og senere.</p>
@@ -239,7 +274,7 @@
     og uka er den registeret fulgte den opp.</p>
 </details>
 
-<details class="forklaring" id="lesing-fisk">
+<details class="forklaring" id="lesing-fisk" open data-lukk-ved-js>
   <summary>Fisk til stede</summary>
   <p>Fra Fiskeridirektoratets biomasselag: ja eller nei og art, ved siste
     månedsrapport.</p>
@@ -255,7 +290,7 @@
     laget.</p>
 </details>
 
-<details class="forklaring" id="lesing-biomasse">
+<details class="forklaring" id="lesing-biomasse" open data-lukk-ved-js>
   <summary>Biomasse per område</summary>
   <p>Fiskeridirektoratet publiserer biomassefila på nytt den 20. hver
     måned.</p>
@@ -267,7 +302,7 @@
     påstander om samme tidspunkt.</p>
 </details>
 
-<details class="forklaring" id="lesing-tillatelser">
+<details class="forklaring" id="lesing-tillatelser" open data-lukk-ved-js>
   <summary>Tillatelser og kapasitet</summary>
   <p>Lokalitetens kapasitet er det stedet er klarert for. Tillatelsenes er
     summen av MTB.</p>
@@ -292,7 +327,7 @@
     lar seg ikke gjøre med offentlige data.</p>
 </details>
 
-<details class="forklaring" id="lesing-selskap">
+<details class="forklaring" id="lesing-selskap" open data-lukk-ved-js>
   <summary>Selskapssidene</summary>
   <p>En selskapsside viser bare tillatelser der organisasjonsnummeret står
     som eier i registeret.</p>
@@ -308,7 +343,7 @@
     lokalitetssidene.</p>
 </details>
 
-<details class="forklaring" id="lesing-register">
+<details class="forklaring" id="lesing-register" open data-lukk-ved-js>
   <summary>Registerfeltene og historikken</summary>
   <p>Navnet står i registerfeltene i registerets egen skrivemåte.
     Overskriften er samme navn i tittelform.</p>
@@ -320,7 +355,7 @@
     når noe skjedde.</p>
 </details>
 
-<details class="forklaring" id="lesing-bevis">
+<details class="forklaring" id="lesing-bevis" open data-lukk-ved-js>
   <summary>Bevis og sjekksum</summary>
   <p>Summen er sha256 av svaret kilden sendte oss den dagen. Den endrer
     seg hvis ett tegn i svaret endres.</p>
@@ -330,6 +365,7 @@
   <p>Arkivet er ikke offentlig. Vil du etterprøve en sum, skriv til oss,
     så sender vi svaret summen gjelder.</p>
 </details>
+</details>
 
 {# TRAFIKKLYSET. Fra 21.10.2026 står forklaringen av grunnlagene her én
    gang, og ikke på hver av de tretten områdesidene. Fra 22.10.2026 er
@@ -337,7 +373,7 @@
    rekkefølgen Heine ga dem, og det femte som bare står i eldre
    endringer. Prøvene er `test_hvert_grunnlag_er_forklart_paa_om` og
    `test_hvert_grunnlag_i_bygget_er_forklart_paa_om`. #}
-<h2 id="trafikklys">Trafikklyset</h2>
+{{ seksjon("trafikklys", "Trafikklyset") }}
 <p>Trafikklyset settes annethvert år.</p>
 <p>Forskriften nevner bare områder som får ny farge; registeret fører resten videre.</p>
 <p>Grunnlaget for fargen:</p>
@@ -360,8 +396,9 @@
 <p><strong>I kapitteloverskriften:</strong> brukt i eldre runder.</p>
 <p>Fargen sto i overskriften over kapittelet området var plassert i.</p>
 <p>En analyse bør ikke behandle dem likt.</p>
+</details>
 
-<h2 id="dekning">Hva dekningen er</h2>
+{{ seksjon("dekning", "Hva dekningen er") }}
 <p>{{ tall(om.med_eier) }} av
   {{ antall(om.lokaliteter, "lokalitet", "lokaliteter") }}
   ({{ prosent(om.dekning) }}) har minst én tillatelse vi kan knytte til et
@@ -394,13 +431,18 @@
 <p>Ordningen bygger på en faglig vurdering av lusedødelighet hos villfisk.</p>
 <p>Koblingen til fargen står ikke i regelverket.</p>
 <p>Foreslåtte nye inndelinger er ikke med. Et område med nye grenser er et nytt område.</p>
+</details>
 
-<h2 id="gjenbruk">Gjenbruk</h2>
+{{ seksjon("gjenbruk", "Gjenbruk") }}
 <p>Gjenbruk følger kildens lisens og attribusjonskrav, slik de står i
   tabellen under.</p>
 <p>Bygger en side på flere kilder, gjelder vilkårene til hver av dem.</p>
+</details>
 
-<h2 id="kilder">Kildene, med lisens og attribusjon</h2>
+{{ seksjon("kilder", "Kildene, med lisens og attribusjon") }}
+{#- KARTVERKET, fra 04.11.2026 (rødt lag F12, klasse 4): kystlinja i
+    kartene er deres. Sto under «Hva dette er» til R1c. #}
+<p>Kystlinja i kartene er Kartverkets.</p>
 <p>En kilde vi ikke har funnet lisensvilkåret for, vises ikke her. Den
   kan brukes i analyse.</p>
   {% if om.ubelagte %}
@@ -447,16 +489,18 @@
 </div>
 <p class="tabellnote">Kilder merket «nei» samles inn, men vises ikke på noen publisert side.</p>
 <p class="tabellnote">Datoen sier når vi sist leste vilkåret.</p>
+</details>
 
-<h2 id="hva-vi-ikke-gjor">Hva som bevisst ikke hentes</h2>
+{{ seksjon("hva-vi-ikke-gjor", "Hva som bevisst ikke hentes") }}
 <p>Ingen roller, ingen gateadresser, ingen fødselsnumre, ingen
   personopplysninger fra Enhetsregisteret.</p>
 <p>Vi bruker bare det frie nivået av registeret. Rolledataene er en annen
   lisens og en grense vi ikke krysser.</p>
 <p>Derfor kan siden ikke si noe om konsernstruktur eller hvem som sitter i
   styrene.</p>
+</details>
 
-<h2 id="sitering">Sitering</h2>
+{{ seksjon("sitering", "Sitering") }}
 <p>Siden er bygget
   <time datetime="{{ om.bygget }}">{{ om.bygget|kortdato }}</time> av hentinger datert per kilde.</p>
 <p>Oppgi byggedatoen: en referanse uten dato viser til noe annet neste uke.</p>
@@ -473,6 +517,7 @@
     innholdet. Se `_basisurl()`. #}
 <p>Dette er referansen til hele nettstedet. Siterer du ett tall, bruk «Siter denne
   siden» der tallet står.</p>
+</details>
 {# ------------------------------------------------------- GJENBRUK #}
 {# SEKSJONEN ER FJERNET, IKKE GLEMT. Den sto som utkast fram til
    24.09.2026 — en skisse av grensen mellom fri og avtalt bruk, merket
@@ -502,7 +547,7 @@
    krever at lisensteksten følger fonten; `nettsted.skriv_fonter()`
    legger den på /newsreader-OFL.txt, og en fil ingen vet om er en fil
    ingen finner. Lenken her er veien dit. #}
-<h2 id="hva-nettstedet-laaner">Hva nettstedet selv låner</h2>
+{{ seksjon("hva-nettstedet-laaner", "Hva nettstedet selv låner") }}
 <p>
   {#- TALLET KOMMER FRA LISTA. Det sto «fem» her fram til 27.09.2026,
       skrevet ut, og raden om herofotografiet gikk inn og ut av
@@ -571,6 +616,7 @@
 <p>Den er ikke valgfri, og den erstattes ikke av en referanse hit.</p>
 <p>Lusetallserien for en lokalitet ligger som CSV på hver lokalitetsside,
   ment å siteres direkte.</p>
+</details>
   </article>
 </div>
 {% endblock %}
