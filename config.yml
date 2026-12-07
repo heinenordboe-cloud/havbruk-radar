@@ -386,6 +386,13 @@ nettsted:
   #                   høyst ett døgn fra hverandre, sier linja «samtidig»,
   #                   ellers «i samme uke». Mangler den: «i samme uke».
   #   grunn, sak      for den som leser denne fila; ikke på sidene.
+  #   lokaliteter     PÅKREVD: de lokalitetene vi faktisk spurte kilden
+  #                   om. Regelen går på lokalitet, ikke på dato (Heine,
+  #                   08.12.2026): en endring i samme felt og tidsrom på
+  #                   en annen lokalitet er en vanlig endring, uten linja.
+  #                   Til 08.12 fikk fem lokaliteter som mistet
+  #                   samlokalisering 07.12 «Vi har spurt
+  #                   Fiskeridirektoratet» om noe vi ikke hadde spurt om.
   #
   # Antallet i linja telles av changeloggen per felt og uke, ikke her.
   #
@@ -404,6 +411,15 @@ nettsted:
         og ingen har JOINT_OPERATIONS_ENDED. Spurt
         akva-hjelp@fiskeridir.no. Ukesvakta 24.11, klasse B.
       sak: "https://github.com/heinenordboe-cloud/havbruk-analyse/pull/15"
+      # De 44 i e-posten til Fiskeridirektoratet 25.11.2026 (SD2).
+      lokaliteter: [
+        "10303", "10425", "10862", "11435", "11920", "11928", "11930",
+        "11964", "12003", "12011", "12109", "12127", "12128", "12134",
+        "12590", "12652", "12714", "13055", "13339", "17015", "18235",
+        "18639", "18755", "18936", "22775", "23816", "25895", "26495",
+        "29016", "29376", "29936", "33157", "33577", "34257", "34737",
+        "34917", "35297", "36037", "36617", "37077", "39657", "40037",
+        "45046", "45098"]
     # Samme skifte, andre halvdel: alle 29 lokaliteter som fikk
     # samlokalisering denne uka, er blant de 44 over, og ingen andre fikk
     # det (ukesvakta F2). Uten denne var ukas tall 40, ikke 11.
@@ -416,6 +432,13 @@ nettsted:
         29 av de 44 over gikk samtidig fra ikke samlokalisering til
         samlokalisering, i det samme skiftet og uten ny registerversjon.
       sak: "https://github.com/heinenordboe-cloud/havbruk-analyse/pull/15"
+      # De 29 i e-posten 25.11.2026, alle blant de 44 over.
+      lokaliteter: [
+        "11920", "11928", "11930", "11964", "12003", "12011", "12109",
+        "12127", "12128", "12134", "13055", "13339", "17015", "18235",
+        "18639", "18936", "23816", "25895", "26495", "29376", "29936",
+        "33157", "34257", "34737", "35297", "36037", "39657", "40037",
+        "45098"]
 
 publisering:
   # NORMALBÅNDET for automatisk publisering (publiser_ci.py automatisk,

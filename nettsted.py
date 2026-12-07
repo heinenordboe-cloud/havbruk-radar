@@ -1287,7 +1287,7 @@ def er_under_avklaring(h: dict) -> bool:
     """Står denne hendelsen (eller tidslinjeposten) på lista?"""
     return vesentlighet.under_avklaring(
         str(h.get("kilde", "")), str(h.get("kildefelt", "")),
-        str(h.get("dato", ""))) is not None
+        str(h.get("dato", "")), str(h.get("entity_id", ""))) is not None
 
 
 @lru_cache(maxsize=1)
@@ -1305,7 +1305,8 @@ def _avklaringstall() -> dict[tuple[int, str], int]:
         mine = beveg.filter((pl.col("source") == o["kilde"])
                             & (pl.col("field") == o["felt"]))
         for r in mine.select("entity_id", "observed_at").iter_rows():
-            if vesentlighet.under_avklaring(o["kilde"], o["felt"], r[1]) is o:
+            if vesentlighet.under_avklaring(o["kilde"], o["felt"], r[1],
+                                            r[0]) is o:
                 ut[(o["nr"], _ukeslug(str(r[1])))].add(str(r[0]))
     return {k: len(v) for k, v in ut.items()}
 
@@ -1326,7 +1327,7 @@ def avklaringslinjer(rader: list[dict], med_felt: bool = True
     for h in rader:
         o = vesentlighet.under_avklaring(
             str(h.get("kilde", "")), str(h.get("kildefelt", "")),
-            str(h.get("dato", "")))
+            str(h.get("dato", "")), str(h.get("entity_id", "")))
         if o is None:
             continue
         funnet.setdefault((o["nr"], _ukeslug(str(h["dato"]))), o)

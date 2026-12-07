@@ -120,29 +120,44 @@ def avledede_felt() -> dict[tuple[str, str], str]:
 # HER OG IKKE I NETTSTEDET, fordi «teller ikke som vesentlig» skal svare
 # det samme på lokalitetssiden, ukesiden og i feeden. Tre steder som
 # hver leste lista, er tre steder å glemme den (formen F6 og F7 hadde).
+#
+# REGELEN GÅR PÅ LOKALITET, IKKE PÅ DATO (Heine, 08.12.2026). Linja sier
+# «Vi har spurt Fiskeridirektoratet», og det er sant bare for de
+# lokalitetene vi faktisk spurte om. Til 08.12 gjaldt en oppføring hele
+# feltet fra `fra`, og fem lokaliteter som mistet samlokalisering 07.12
+# fikk linja og ble skjøvet ned blant de tekniske — om en endring ingen
+# hadde spurt om. `lokaliteter` er derfor påkrevd: en oppføring uten den
+# ville vært den samme åpne fullmakten.
 @lru_cache(maxsize=1)
 def avklaringer() -> tuple[dict, ...]:
     """Oppføringene i `nettsted.under_avklaring`, i fila sin rekkefølge."""
     from core import config
     ut = []
     for i, o in enumerate(config.get("nettsted.under_avklaring") or []):
-        if not {"kilde", "felt", "fra"} <= set(o):
+        if not {"kilde", "felt", "fra", "lokaliteter"} <= set(o):
             raise ValueError(f"nettsted.under_avklaring[{i}] mangler kilde, "
-                             f"felt eller fra: {o!r}")
-        ut.append(dict(o, nr=i))
+                             f"felt, fra eller lokaliteter: {o!r}")
+        if not o["lokaliteter"]:
+            raise ValueError(f"nettsted.under_avklaring[{i}] har tom "
+                             f"lokaliteter-liste: {o!r}")
+        ut.append(dict(o, nr=i,
+                       lokaliteter=frozenset(str(x) for x in o["lokaliteter"])))
     return tuple(ut)
 
 
-def under_avklaring(kilde: str, felt: str, dato: str,
+def under_avklaring(kilde: str, felt: str, dato: str, entitet: str,
                     liste: Iterable[Mapping] | None = None) -> Mapping | None:
-    """Oppføringen som gjelder (kilde, felt) på `dato`, eller None.
+    """Oppføringen som gjelder (kilde, felt, entitet) på `dato`, eller None.
 
     `dato` er raden `observed_at`. `fra` og `til` er begge med, og `til`
-    tom er åpen.
+    tom er åpen. `entitet` er radens `entity_id`, og den må stå i
+    oppføringens `lokaliteter` — en tom entitet treffer aldri.
     """
     dag = str(dato or "")[:10]
+    eid = str(entitet or "")
     for o in (avklaringer() if liste is None else liste):
         if (str(o["kilde"]) == kilde and str(o["felt"]) == felt
+                and eid in o["lokaliteter"]
                 and str(o["fra"]) <= dag
                 and (not o.get("til") or dag <= str(o["til"]))):
             return o
@@ -261,7 +276,7 @@ def klassifiser(rader: Iterable[Mapping],
 
         # ETTER ny/borte: en lokalitet som kom eller gikk, er en hendelse
         # uansett hva et av feltene den kom med, er under avklaring om.
-        if under_avklaring(kilde, felt, _dato(r), avklaring):
+        if under_avklaring(kilde, felt, _dato(r), eid, avklaring):
             ut.append(Klasse(TEKNISK, "under avklaring med kilden"))
             continue
 

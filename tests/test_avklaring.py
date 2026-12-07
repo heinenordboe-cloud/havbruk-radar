@@ -25,10 +25,12 @@ import vesentlighet
 
 AVKLARING = ({"kilde": "akvakultur", "felt": "har_samdrift",
               "fra": "2026-11-17", "til": None, "nr": 0,
+              "lokaliteter": frozenset({"10303"}),
               "skiftet_mellom": ["2026-11-16T13:50:01+00:00",
                                  "2026-11-17T14:41:49+00:00"]},
              {"kilde": "akvakultur", "felt": "har_samlokalisering",
-              "fra": "2026-11-17", "til": None, "nr": 1})
+              "fra": "2026-11-17", "til": None, "nr": 1,
+              "lokaliteter": frozenset({"10303"})})
 
 I_RADEN = ("Kilden endret dette feltet for 44 lokaliteter i samme uke, "
            "uten ny versjon i registeret.")
@@ -44,8 +46,8 @@ def liste(monkeypatch):
                                  (0, "2026-49"): 3})
 
 
-def post(felt, dato="2026-11-23", kilde="akvakultur"):
-    return {"kilde": kilde, "kildefelt": felt, "dato": dato}
+def post(felt, dato="2026-11-23", kilde="akvakultur", eid="10303"):
+    return {"kilde": kilde, "kildefelt": felt, "dato": dato, "entity_id": eid}
 
 
 def test_linja_er_heines_ord_med_feltet_foran(liste):
@@ -95,7 +97,9 @@ def test_samtidig_bare_naar_skiftet_er_maalt_innen_ett_dogn(liste, monkeypatch):
 def test_ingen_linje_utenfor_lista_eller_tidsrommet(liste):
     assert nettsted.avklaringslinjer([post("kapasitet"),
                                       post("har_samdrift", dato="2026-11-16"),
-                                      post("har_samdrift", kilde="eierskap")]
+                                      post("har_samdrift", kilde="eierskap"),
+                                      post("har_samlokalisering", eid="11378",
+                                           dato="2026-12-07")]
                                      ) == []
 
 
@@ -137,6 +141,9 @@ BERORT = ("10303", "39657", "18936", "29376")
 # 11665 fikk ny registerversjon i uke 48 (koordinater), og er ikke blant
 # de 44 (ukesvakta 24.11.2026, punkt 3).
 UTENFOR = "11665"
+# Skiftet samlokalisering 07.12.2026 (uke 50), og er ikke spurt om. Til
+# 08.12 sto «Vi har spurt Fiskeridirektoratet» likevel på sidene deres.
+NYE_07_12 = ("11378", "11381", "11385", "30236", "38257")
 
 
 def _tekst(html: str) -> str:
@@ -242,9 +249,27 @@ def test_en_berort_lokalitetsside_har_linja_og_kildens_verdi(loknr):
 
 @trenger_bygg
 def test_linja_staar_paa_de_44_og_ingen_andre_lokalitetssider():
+    """Nøyaktig de 44 i e-posten 25.11.2026, lest av config.yml — ikke 44
+    hvilke som helst. Regelen går på lokalitet, ikke på dato (08.12.2026)."""
+    spurt = set().union(*(o["lokaliteter"] for o in vesentlighet.avklaringer()))
+    assert len(spurt) == 44
     med = {f.parent.name for f in (NETTSTED / "lokalitet").glob("*/index.html")
            if "Kilden endret dette feltet" in f.read_text(encoding="utf-8")}
-    assert len(med) == 44 and set(BERORT) <= med and UTENFOR not in med
+    assert med == spurt and set(BERORT) <= med and UTENFOR not in med
+    assert not set(NYE_07_12) & med
+
+
+@trenger_bygg
+@pytest.mark.parametrize("loknr", NYE_07_12)
+def test_de_fem_fra_07_12_viser_endringen_som_vanlig(loknr):
+    """Ingen linje, og endringen står i den åpne tidslinja, ikke blant de
+    tekniske."""
+    side = _les("lokalitet", loknr, "index.html")
+    assert "tidsakse-avklaring" not in side
+    assert "Vi har spurt Fiskeridirektoratet" not in _tekst(side)
+    apen = side.split('<ol class="tidsakse tidsakse--observert">', 1)[1]
+    apen = apen.split('class="tallboks tekniske-endringer"', 1)[0]
+    assert 'data-felt="har_samlokalisering"' in apen
 
 
 @trenger_bygg

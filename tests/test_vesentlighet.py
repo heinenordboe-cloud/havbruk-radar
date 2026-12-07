@@ -187,13 +187,17 @@ def test_grunnen_star_paa_hver_klasse():
 # ---- under avklaring med kilden ----------------------------------------
 #
 # SD2, 25.11.2026: 44 lokaliteter mistet `har_samdrift` mellom to
-# døgnhentinger uten ny registerversjon. Lista i config.yml merker feltet
-# og tidsrommet; regelen her gjør endringene tekniske.
+# døgnhentinger uten ny registerversjon. Lista i config.yml merker feltet,
+# tidsrommet og LOKALITETENE vi spurte om; regelen her gjør endringene
+# tekniske. Fra 08.12.2026 går regelen på lokalitet, ikke på dato.
 
+SPURT_OM = frozenset({"10303", "45140"})
 AVKLARING = ({"kilde": "akvakultur", "felt": "har_samdrift",
-              "fra": "2026-11-17", "til": None, "nr": 0},
+              "fra": "2026-11-17", "til": None, "nr": 0,
+              "lokaliteter": SPURT_OM},
              {"kilde": "akvakultur", "felt": "har_samlokalisering",
-              "fra": "2026-11-17", "til": "2026-12-06", "nr": 1})
+              "fra": "2026-11-17", "til": "2026-12-06", "nr": 1,
+              "lokaliteter": SPURT_OM})
 
 
 def avklart(*rader):
@@ -219,6 +223,15 @@ def test_et_felt_under_avklaring_er_teknisk_i_tidsrommet():
 def test_tidsrommet_har_begge_endene_med(felt, dato, klasse):
     assert avklart(rad("akvakultur", felt, "True", "False",
                        dato=dato)) == [klasse]
+
+
+@pytest.mark.parametrize("felt", ["har_samdrift", "har_samlokalisering"])
+def test_en_lokalitet_vi_ikke_spurte_om_er_vesentlig_i_tidsrommet(felt):
+    """De fem som skiftet samlokalisering 07.12.2026 (11378 m.fl.) sto ikke
+    i e-posten 25.11. Til 08.12 ble de likevel tekniske, med «Vi har spurt
+    Fiskeridirektoratet» på siden."""
+    assert avklart(rad("akvakultur", felt, "True", "False", eid="11378",
+                       dato="2026-12-06")) == [VESENTLIG]
 
 
 def test_en_annen_kilde_med_samme_feltnavn_er_ikke_under_avklaring():
@@ -252,3 +265,28 @@ def test_lista_i_config_er_samdriftsskiftet_og_har_grunn_og_sak():
     for o in liste:
         assert o["grunn"] and o["sak"].startswith("https://")
         assert not v.samtidig(o), "skiftet er MÅLT til 24 t 52 min"
+    # LOKALITETENE i e-posten til Fiskeridirektoratet 25.11.2026: 44 for
+    # samdrift, 29 for samlokalisering, alle de 29 blant de 44.
+    samdrift, samlok = (o["lokaliteter"] for o in liste)
+    assert len(samdrift) == 44 and len(samlok) == 29 and samlok <= samdrift
+    assert {"10303", "39657", "18936", "29376"} <= samlok | samdrift
+    # De fem som skiftet samlokalisering 07.12.2026 er ikke spurt om.
+    assert not {"11378", "11381", "11385", "30236", "38257"} & samdrift
+
+
+@pytest.mark.parametrize("lokaliteter", [None, []])
+def test_en_oppforing_uten_lokaliteter_avvises(monkeypatch, lokaliteter):
+    """En oppføring uten lokaliteter ville gjelde hele feltet fra `fra`, og
+    det er nettopp fullmakten som ga de fem linja 07.12.2026."""
+    from core import config
+    o = {"kilde": "akvakultur", "felt": "har_samdrift", "fra": "2026-11-17"}
+    if lokaliteter is not None:
+        o["lokaliteter"] = lokaliteter
+    monkeypatch.setattr(config, "get", lambda n, *a: [o]
+                        if n == "nettsted.under_avklaring" else None)
+    v.avklaringer.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="lokaliteter"):
+            v.avklaringer()
+    finally:
+        v.avklaringer.cache_clear()
